@@ -144,14 +144,14 @@ def partner_text(text, cut, conti):
 
 def lora_text(ch, cut, artist):
     """영역 글 = 캐릭터 특징만 (구도·각도 말은 기준 글이 맡음, Civitai 32568). 뒷모습이면 anima_back, 가까운 컷이면 윗몸 설명"""
-    import nk_animacut as A, nk_webtoon as W
+    import nk, nk_animacut as A, nk_webtoon as W
     if A.is_back(cut) and ch.get("anima_back"):
         d = ch["anima_back"]
     elif str(cut.get("shot")) in ("face", "detail", "waist", "eyes", "hands"):
         d = ch.get("anima_upper") or ch.get("anima_lora_desc")
     else:
         d = ch.get("anima_lora_desc") or ch["anima"]
-    head = ", ".join(x for x in ("masterpiece, best quality, score_7, safe", ("@" + artist.lstrip("@")) if artist else "", W.head_tags(ch)) if x)
+    head = ", ".join(x for x in (nk.anima_head(), ("@" + artist.lstrip("@")) if artist else "", W.head_tags(ch)) if x)
     return "%s. %s." % (head, d)
 
 

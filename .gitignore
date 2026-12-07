@@ -38,3 +38,10 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
+
+# Local assistant projects and conversation history
+/_assistant/
+
+# local_setup: 실행 로그, 외부 저장소 git 클론(원격에서 다시 받음)
+*.log
+/local_setup/Anima-Ref-Adapter-source/

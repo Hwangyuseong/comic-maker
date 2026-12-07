@@ -14,8 +14,23 @@ import re, sys, json, time, shutil
 DEFAULT = {"unet": "anima-base-v1.0.safetensors", "steps": "30", "cfg": "4.5", "sampler": "er_sde"}
 
 NEG = ("worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, "   # Anima README 권장
-       "text, speech bubble, watermark, signature, comic, 2koma, split screen, multiple views, panel border, border, "
-       "nsfw, explicit, sensitive")
+       "text, speech bubble, watermark, signature, comic, 2koma, split screen, multiple views, panel border, border")
+RATING_NEG = "nsfw, explicit, sensitive"
+
+
+def rating_for(conti=None, cfg=None):
+    """Resolve active rating from conti.yaml first, falling back to presets.yaml."""
+    import nk
+    r = (conti or {}).get("rating")
+    return str(r if r not in (None, "") else nk.current_rating(cfg)).strip().lower()
+
+
+def _insert_head_tag(text, tag):
+    """Insert a tag right after the Anima quality/rating prefix."""
+    m = re.match(r"^(masterpiece, best quality, score_7, (?:(?:safe|sensitive|questionable|explicit), )?)", text)
+    if m:
+        return m.group(1) + tag + ", " + text[len(m.group(1)):]
+    return "%s, %s" % (tag, text)
 
 
 #   -> 다시 그린 횟수를 episodes/<ep>/reseed.json 에 적고, 그 컷 시드를 1000씩 옮김 (태그를 바꾼 다시 그리기는 시드 그대로 = 바뀐 것만 바뀜)
@@ -58,6 +73,26 @@ def cut_chars(W, cut):
         return [ch for _, ch in cut["_roles"] if ch]
     ch = W._cut_char(None, cut)
     return [ch] if ch else []
+
+
+def humanoid_pose_allowed(W, cut):
+    # Capsule/DWPose controls model human anatomy, not quadrupeds or other creatures.
+    return all(ch.get('subject_type') != 'creature' for ch in cut_chars(W,cut))
+
+
+def validate_native_cut(kit,ep,W,cut):
+    from pathlib import Path
+    if not (Path(W.ep_dir(kit,ep))/'.assistant-work').exists():return
+    import nk_studio_contract as contract
+    for ch in cut_chars(W,cut):
+        try:
+            contract.english(ch.get('anima',''),'캐릭터 외형')
+            tags={x.strip() for x in ch.get('tags_full','').split(',')}
+            kind=ch.get('subject_type')
+            if kind=='creature':
+                if tags & {'1boy','1girl','1other','anthro'}:raise ValueError('비인간 체형에 사람 태그가 있습니다.')
+            elif not tags & {'1boy','1girl','1other'}:raise ValueError('피사체 종류와 인원 태그가 없습니다.')
+        except ValueError as ex:raise ValueError('기존 설정을 비서의 설정 교정으로 먼저 수정해 주세요: '+str(ex)) from ex
 
 
 def cut_lora(W, cut):
@@ -129,11 +164,11 @@ def cut_text(nk, W, cfg, conti, cut, artist):
             tags.append(headless_tags(tf) if faceless_pos(cut, None) else tf)      # 얼굴이 칸 밖이면 머리 묘사 태그(머리카락·눈·귀 …)는 뺌
         tg = _dedupe_tags(text, ", ".join(x for x in tags if x))
         if tg:
-            text = text.replace("safe, ", "safe, %s, " % tg, 1) if "safe, " in text else "%s, %s" % (tg, text)
+            text = _insert_head_tag(text, tg)
     if len(pairs) == 1 and faceless_pos(cut, None):
         text = re.sub(r"(cowboy shot|upper body), ", "", text)      # 혼자 컷 + 얼굴 칸 밖: 머리가 들어가는 구도 태그를 빼야 머리가 칸 안에 안 그려짐
     if gaze_on(conti, cut):
-        text = text.replace("safe, ", "safe, looking at another, ", 1) if "safe, " in text else "looking at another, " + text
+        text = _insert_head_tag(text, "looking at another")
         if gaze_mode(conti) != "v2":
             text = text.rstrip() + " They look at each other, not at the viewer."
     if gaze_mode(conti) == "v2" and cut.get("_roles"):
@@ -149,16 +184,23 @@ def cut_text(nk, W, cfg, conti, cut, artist):
             text = text.rstrip() + " " + " ".join(sents)
     if cut.get("anima_act"):          # 동작 문장 목록에 없는 동작을 컷에 직접 적음
         text = text.rstrip() + " " + cut["anima_act"].strip()
-    if conti.get("collarbone", True) and str(cut.get("shot")) in ("knee", "waist", "face") and pairs and             all(not (ch or {}).get("anima_lora") and "furry" not in str((ch or {}).get("tags_full", "")).lower() for _, ch in pairs):
-        text = text.replace("safe, ", "safe, collarbone, ", 1) if "safe, " in text else "collarbone, " + text
+    import nk_studio_pose
+    gz = nk_studio_pose.gaze_sentence(cut, len(pairs)) if shot not in ("hands", "detail") else ""
+    if gz:
+        text = text.rstrip() + " " + gz
+    if conti.get("collarbone", True) and str(cut.get("shot")) in ("knee", "waist", "face") and pairs and humanoid_pose_allowed(W, cut) and             all(not (ch or {}).get("anima_lora") and "furry" not in str((ch or {}).get("tags_full", "")).lower() for _, ch in pairs):
+        text = _insert_head_tag(text, "collarbone")
         text = text.rstrip() + " The collarbones are clearly visible at the neckline."
     if conti.get("anima_tags"):
         tg = str(conti["anima_tags"]).strip().strip(",")
-        text = text.replace("safe, ", "safe, %s, " % tg, 1) if "safe, " in text else "%s, %s" % (tg, text)
+        text = _insert_head_tag(text, tg)
     artist = cut.get("anima_artist", artist)      # 컷마다 작가 (그림 시험 묶음). 없으면 콘티 작가
     if artist:
         a = "@" + artist.lstrip("@")
-        text = text.replace("safe, ", "safe, %s, " % a, 1) if "safe, " in text else "%s, %s" % (a, text)
+        text = _insert_head_tag(text, a)
+    import nk_studio_wear
+    if nk_studio_wear.guard_on(conti, cut):       # 작품 설정 minor_guard: true 인 작품만 — 장면 문장(anima_act 등)의 노출 말도 뺌
+        text = nk_studio_wear.strip_nudity(text)
     return s, text
 
 
@@ -241,6 +283,9 @@ def gaze_people(conti, cut):
     """시선 말이 있는 사람·등 맞대기는 안 붙임"""
     roles = cut.get("_roles") or []
     if gaze_mode(conti) not in ("auto", "v2") or len(roles) != 2:
+        return [False, False]
+    import nk_studio_pose
+    if nk_studio_pose.busy(cut):          # studio cuts in action: the eyes follow the work (nk_studio_pose.gaze_sentence)
         return [False, False]
     scene = " ".join([str(cut.get("scene") or ""), str(cut.get("sentence") or ""), str(cut.get("anima_act") or "")]).lower()
     if any(b in scene for b in GAZE_BLOCK) or str(cut.get("angle") or "") == "back":
@@ -349,9 +394,11 @@ def auto_retry(nk, kit, args, conti, cut, c, vc, text, neg, w, h, label, dst, re
         print("   [retry] cut %d: 시도 %s 판을 최종으로 (걸림 %d)" % (cid, best[2].get("retry"), best[0]))
 
 
-def neg_for(conti):
-    """기본 부정 + 만화 전체 부정어 (plan anima_neg, 예: 배경 흐림 빼기 depth of field, blurry background, bokeh)"""
-    return NEG + ((", " + str(conti["anima_neg"]).strip().strip(",")) if conti.get("anima_neg") else "")
+def neg_for(conti, rating=None):
+    """기본 부정 + 등급(safe일 때만) + 만화 전체 부정어 (plan anima_neg, 예: 배경 흐림 빼기 depth of field, blurry background, bokeh)"""
+    r = rating_for(conti) if rating is None else str(rating).strip().lower()
+    base = NEG + ((", " + RATING_NEG) if r == "safe" else "")
+    return base + ((", " + str(conti["anima_neg"]).strip().strip(",")) if (conti or {}).get("anima_neg") else "")
 
 
 def cut_neg(s, conti=None):
@@ -367,6 +414,10 @@ def cut_neg(s, conti=None):
             have.add(k)
             add.append(x.strip())
     return base + ((", " + ", ".join(add)) if add else "")
+
+
+import nk_studio_pose
+import nk_studio_wear
 
 
 def run(nk, kit, args):
@@ -388,6 +439,10 @@ def _run(nk, kit, args):
          "shift": float(args.shift) if args.shift else None}
     ids = [int(x) for x in args.cuts] or [int(c["id"]) for c in conti["cuts"]]
     c = None if args.dry else nk.Comfy(cfg.get("server", "auto"))
+    import nk_studio_reference
+    studio_ref = nk_studio_reference.reference_input(nk, kit, conti, args.ep, c, args.dry)
+    import nk_studio_charref
+    charref_cache = {}
     rec_p = os.path.join(W.ep_dir(kit, args.ep), "animamake.json")
     rec = json.load(open(rec_p, encoding="utf-8")) if os.path.exists(rec_p) else {}
     W.tag_report(kit, conti, [c for c in conti["cuts"] if int(c["id"]) in ids])
@@ -401,6 +456,8 @@ def _run(nk, kit, args):
         dst = W._final_file(kit, args.ep, cid)
         if os.path.exists(dst) and not args.force:
             print("[skip] cut %d: %s exists (--force to redraw)" % (cid, dst)); continue
+        validate_native_cut(kit,args.ep,W,cut)
+        cut["_free_pose"] = os.path.exists(os.path.join(W.ep_dir(kit, args.ep), ".assistant-work"))
         s, text = cut_text(nk, W, cfg, conti, cut, artist)
         w, h = [int(x) for x in s["size"].split("x")] if isinstance(s.get("size"), str) else (int(s["width"]), int(s["height"]))
         seed = cut_seed(args.ep, cut, args.seed)
@@ -410,6 +467,8 @@ def _run(nk, kit, args):
         neg = cut_neg(s, conti) + ((", " + args.neg_extra) if getattr(args, "neg_extra", None) else "")   # 컷 neg 도 (밑그림·다시 그리기도 이 neg)
         if any(gaze_people(conti, cut)) and "looking at viewer" not in str(cut.get("scene") or "").lower():
             neg += ", looking at viewer"
+        if nk_studio_pose.gaze_sentence(cut, 1):
+            neg += ", looking at viewer"
         if str(cut.get("shot")) == "hands":
             neg += ", self grab, holding own wrist"
             neg += ", face, head, eyes, hair, split screen, multiple views, 2koma"
@@ -418,8 +477,9 @@ def _run(nk, kit, args):
         cn = char_negs(conti, cut, W)
         if cn:
             neg += ", " + cn
-        if str(conti.get("pose3d") or "").lower() in ("auto", "scene3d", "capsule"):
+        if humanoid_pose_allowed(W, cut) and str(conti.get("pose3d") or "").lower() in ("auto", "scene3d", "capsule"):
             import nk_pose3d_auto as P3
+            nk_studio_pose.install(P3)
             if str(conti.get("pose3d_arms") or "") == "all":
                 cut["_arms_all"] = True
             if gaze_mode(conti) == "v2":
@@ -434,7 +494,8 @@ def _run(nk, kit, args):
                     c = c or nk.Comfy(cfg.get("server", "auto"))
                     gd = nk_animatest.graph(dict(vc, steps=min(int(v["steps"]), 20)), text, neg, w, h, seed, "nk/%s_animamake/%s_draft" % (args.ep, label))
                     t1 = time.time()
-                    di = (c.wait(c.queue(gd), label + "_draft").get("10") or {}).get("images") or []
+                    with nk.with_rating(rating_for(conti, cfg)):
+                        di = (c.wait(c.queue(gd), label + "_draft").get("10") or {}).get("images") or []
                     if di:
                         os.makedirs(os.path.dirname(draft), exist_ok=True)
                         c.fetch(di[0], draft)
@@ -460,7 +521,7 @@ def _run(nk, kit, args):
                     mp = dp.replace("_depth3d.png", "_mask_%s.png" % tag)
                     if chx and cut.get("_roles") and os.path.exists(mp):      # 두 명 컷만: 사람별 틀마다 그 캐릭터 글
                         rpos = next((str(r.get("pos") or "") for r, c2 in cut["_roles"] if c2 is chx), "")
-                        sex = "1boy" if "1boy" in str(chx.get("tags_full", "")) else "1girl"
+                        sex = W.head_tags(chx)
                         art = cut.get("anima_artist", artist)
                         fl = faceless(rpos)                                   # 얼굴이 칸 밖인 사람: 머리 묘사 태그·문장 없이 (몸·옷만)
                         tf = headless_tags(chx.get("tags_full")) if fl else str(chx.get("tags_full") or "").strip()
@@ -468,9 +529,12 @@ def _run(nk, kit, args):
                                                       tf) if x) if (char_tags_on(conti) and not chx.get("anima_lora")) else "")
                         gp = gaze_people(conti, cut)
                         look = "looking at another" if gp[[c2 for _, c2 in cut["_roles"]].index(chx)] else ""
-                        head = ", ".join(x for x in ("masterpiece, best quality, score_7, safe", ("@" + art.lstrip("@")) if art else "",
+                        head = ", ".join(x for x in (nk.anima_head(rating_for(conti, cfg)), ("@" + art.lstrip("@")) if art else "",
                                                      str(conti.get("anima_tags") or ""), sex, "solo", ctag, look, rpos) if x)
                         rtext = head + ". " + str((chx.get("anima_body") if fl else None) or chx.get("anima") or chx.get("anima_upper") or "")
+                        rtext = (rtext.rstrip() + " " + nk_studio_pose.own_action(cut, chx)).rstrip()      # this person's own action
+                        if nk_studio_wear.guard_on(conti, cut):
+                            rtext = nk_studio_wear.strip_nudity(rtext)
                         regs.append((W._upload_input(nk, cfg, mp, "pose3d_%s_cut%02d_mask_%s.png" % (args.ep, cid, tag), args.dry), rtext))
                 if len(regs) == 2:
                     vc = dict(vc, _regions=regs)
@@ -482,11 +546,15 @@ def _run(nk, kit, args):
                 vc = dict(vc, lllite=P3.LLLITE, control_kind="depth", lllite_strength=st[0], lllite_end=st[1], _control_up=up,
                           lllite2=P3.LLLITE2, lllite2_strength=st[2], lllite2_end=st[3], _control_up2=up2)
         g = nk_animatest.graph(vc, text, neg, w, h, seed, "nk/%s_animamake/%s" % (args.ep, label))
+        # Locked character images win over the work-level reference: each cut references only its own cast.
+        cr = nk_studio_charref.cut_reference(nk, kit, conti, args.ep, c or (None if args.dry else nk.Comfy(cfg.get("server", "auto"))), W, cut, args.dry, charref_cache)
+        g = nk_studio_reference.attach(g, cr[0], cr[1]) if cr else nk_studio_reference.attach(g, studio_ref, conti)
         print("\n== cut %d %dx%d seed %d\n  %s" % (cid, w, h, seed, text))
         if args.dry:
             continue
         t0 = time.time()
-        outs = c.wait(c.queue(g), label)
+        with nk.with_rating(rating_for(conti, cfg)):
+            outs = c.wait(c.queue(g), label)
         ims = (outs.get("10") or {}).get("images") or []
         if not ims:
             print("[ERROR] cut %d: no image" % cid); continue

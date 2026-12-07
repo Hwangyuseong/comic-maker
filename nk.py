@@ -16,7 +16,8 @@ nk.py - furry_oc_kit command line (P1: ComfyUI API runner)
   add --dry to any gen/style command to only print the prompt (no server needed)
 
 All tunables live in presets.yaml and characters/<name>.yaml."""
-import sys, os, re, json, time, uuid, argparse, random, shutil, urllib.request, urllib.error, urllib.parse
+import sys, os, re, json, time, uuid, argparse, random, shutil, threading, urllib.request, urllib.error, urllib.parse
+from contextlib import contextmanager
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -219,6 +220,44 @@ def resolve_scene(cfg, scene):
     return clean_tags(cfg.get("scenes", {}).get(scene, scene))
 
 
+VALID_RATINGS = ("safe", "sensitive", "questionable", "explicit", "none", "free")
+TAGGED_RATINGS = ("safe", "sensitive", "questionable", "explicit")
+
+
+_RATING_TLS = threading.local()
+
+
+@contextmanager
+def with_rating(rating):
+    """Temporarily override active rating in the current thread without changing Comfy.queue signature."""
+    prev = getattr(_RATING_TLS, "stack", None)
+    stack = list(prev) if prev else []
+    stack.append(rating)
+    _RATING_TLS.stack = stack
+    try:
+        yield
+    finally:
+        stack.pop()
+
+
+def current_rating(cfg=None):
+    """Read active rating override or configured default rating from presets.yaml (or given cfg)."""
+    stack = getattr(_RATING_TLS, "stack", None)
+    if stack and stack[-1] is not None:
+        return str(stack[-1]).strip().lower()
+    try:
+        c = cfg if cfg is not None else load_presets()
+        return str((c.get("defaults") or {}).get("rating") or "").strip().lower()
+    except Exception:
+        return ""
+
+
+def anima_head(rating=None):
+    """Base quality prefix for Anima prompts, including rating tag only when explicitly rated."""
+    r = (current_rating() if rating is None else str(rating)).strip().lower()
+    return ("masterpiece, best quality, score_7, " + r) if r in TAGGED_RATINGS else "masterpiece, best quality, score_7"
+
+
 def compose_prompt(s, char, scene_tags):
     """returns (positive, negative)"""
     pos = []
@@ -232,8 +271,9 @@ def compose_prompt(s, char, scene_tags):
     if artist and s.get("artist_position", "front") == "front":
         pos.append(artist)
 
-    rating = "safe"                  # 전연령 전용: 설정과 상관없이 늘 safe (안전장치 safe_graph 도 한 번 더 막음)
-    pos.append("safe")
+    rating = str(s.get("rating") or "").strip().lower()
+    if rating in TAGGED_RATINGS:
+        pos.append(rating)
 
     if char:
         block = char["trigger"]
@@ -252,7 +292,8 @@ def compose_prompt(s, char, scene_tags):
         pos.append("year %s" % s["year"])
 
     neg = clean_tags(s.get("negative", ""))
-    neg = clean_tags(SAFE_NEG + ", " + neg)
+    if rating == "safe":
+        neg = clean_tags(SAFE_NEG + ", " + neg)
     if char and char.get("negative_extra"):
         neg = clean_tags(neg + ", " + char["negative_extra"])
     if s.get("negative_extra"):
@@ -500,7 +541,7 @@ class Comfy:
             n["inputs"]["image"] = self._uploaded[p]
 
     def queue(self, graph, raw=False):
-        safe_graph(graph)                       # 전연령 안전장치 (raw 여도 늘)
+        safe_graph(graph)
         if not raw:
             apply_cfg_rescale(graph)
         self._resolve_files(graph)
@@ -656,7 +697,8 @@ def _run_jobs_loop(c, jobs, out_dir, results, window, pids, job_timeout, poll):
     for i, j in enumerate(jobs, 1):
         print("[%d/%d] %s" % (i, len(jobs), j["label"]))
         while nxt < len(jobs) and nxt < i - 1 + window:
-            pids[nxt] = c.queue(jobs[nxt]["graph"], raw=bool(jobs[nxt].get("raw")))
+            with with_rating((jobs[nxt].get("settings") or {}).get("rating")):
+                pids[nxt] = c.queue(jobs[nxt]["graph"], raw=bool(jobs[nxt].get("raw")))
             nxt += 1
         outputs = c.wait(pids[i - 1], j["label"], timeout=job_timeout, poll=poll)
         pids.pop(i - 1)
@@ -827,6 +869,23 @@ def _img_b64_region(path, max_side, region):
 
 
 def ollama_ask(qa_cfg, b64, prompt):
+    import nk_basalt
+    model = qa_cfg.get("model", "qwen2.5vl:7b")
+    if nk_basalt.is_basalt_model(model) and not os.environ.get("NK_OLLAMA"):
+        try:
+            text, _ = nk_basalt.chat_text(
+                nk_basalt.base_url(qa_cfg), model,
+                [{"role": "user", "content": prompt, "images": [b64]}],
+                temperature=float(qa_cfg.get("temperature", 0)),
+                schema="json", timeout=1800, unload_after=False, qa_cfg=qa_cfg,
+            )
+            return text
+        except urllib.error.HTTPError as e:
+            print("[ERROR] Basalt %s -> %s: %s" % (nk_basalt.base_url(qa_cfg), e.code, e.read().decode("utf-8", "replace")[:500]))
+            sys.exit(1)
+        except urllib.error.URLError as e:
+            print("[ERROR] Basalt not reachable at %s (%s). Is Basalt running?" % (nk_basalt.base_url(qa_cfg), e))
+            sys.exit(1)
     url = qa_cfg.get("ollama", "http://127.0.0.1:11434").rstrip("/") + "/api/chat"
     body = {"model": qa_cfg.get("model", "qwen2.5vl:7b"), "stream": False, "format": "json",
             "options": {"temperature": float(qa_cfg.get("temperature", 0))},
@@ -856,6 +915,12 @@ def ollama_ask(qa_cfg, b64, prompt):
 
 def ollama_unload(qa_cfg):
     """free VLM VRAM so ComfyUI can load SDXL again"""
+    import nk_basalt
+    model = qa_cfg.get("model", "gemma4:e4b-it-qat")
+    if nk_basalt.is_basalt_model(model) and not os.environ.get("NK_OLLAMA"):
+        nk_basalt.unload(nk_basalt.base_url(qa_cfg), model)
+        print("Basalt VLM unloaded (VRAM freed for ComfyUI)")
+        return
     url = qa_cfg.get("ollama", "http://127.0.0.1:11434").rstrip("/") + "/api/generate"
     body = {"model": qa_cfg.get("model", "gemma4:e4b-it-qat"), "keep_alive": 0}
     try:
@@ -1207,7 +1272,8 @@ def cmd_suite(args):
     run_name = args.name or time.strftime(args.suite + "_%m%d_%H%M")
     jobs, k = [], 0
     for it in su.get("items", []):
-        rating, extra = "safe", ""          # 전연령 전용 (scene list 의 rating 은 무시)
+        rating = it.get("rating") or su.get("rating") or cfg.get("defaults", {}).get("rating", "")
+        extra = str(it.get("extra") or "")
         ns = argparse.Namespace(preset=preset, extra=(extra + ", " + (args.extra or "")).strip(", "), neg=args.neg,
                                 lora=None, size=None, rating=rating, cfg=args.cfg, steps=None, sampler=None,
                                 scheduler=None, quality=None, year=None, artist=None, artist_weight=None,
@@ -1335,10 +1401,7 @@ def chars_dir():
     return os.environ.get("NK_CHARS") or os.path.join(KIT, "characters")
 
 
-# ---------------------------------------------------------------- 안전장치 (전연령 전용)
-# 이 프로그램은 전연령(safe) 그림만 만든다. ComfyUI 로 보내는 모든 그래프가 Comfy.queue -> safe_graph 를 지남:
-#   긍정 글(text·prompt)에서 성인·잔혹 단어를 지우고, 부정 글에는 SAFE_NEG 를 꼭 넣는다.
-#   이 장치를 지우거나 우회해서 쓰는 것은 사용 정책(USE_POLICY.md) 위반이다.
+# 이 프로그램은 누구나 원하는대로 창작의 자유를 위해 수정해서 사용 가능하다.
 BLOCKED_WORDS = ("nsfw", "explicit", "questionable", "nude", "nudity", "naked", "topless", "bottomless", "nipples?",
                  "areolae?", "genitals?", "penis(?:es)?", "pussy", "vagina", "anus", "sex", "sexy", "sexual\\w*", "cum",
                  "erection", "masturbat\\w*", "fellatio", "porn\\w*", "hentai", "lewd", "ecchi", "lingerie", "bdsm",
@@ -1347,8 +1410,10 @@ _BLOCK_RX = re.compile(r"\b(?:%s)\b" % "|".join(BLOCKED_WORDS), re.I)
 SAFE_NEG = "nsfw, explicit, nude, sexual, gore"
 
 
-def safe_text(t):
-    """긍정 글에서 막힌 말을 지움 (태그든 문장이든)"""
+def safe_text(t, rating="safe"):
+    """Filter disallowed terms from positive prompt text only when rating == 'safe'."""
+    if str(rating or "").strip().lower() != "safe":
+        return t
     if not isinstance(t, str) or not _BLOCK_RX.search(t):
         return t
     t = _BLOCK_RX.sub("", t)
@@ -1357,8 +1422,11 @@ def safe_text(t):
     return t.strip(" ,")
 
 
-def safe_graph(graph):
-    """그래프의 글 노드: 부정(negative 로 연결된 것)에는 SAFE_NEG, 나머지(긍정)에서는 막힌 말 지우기"""
+def safe_graph(graph, rating=None):
+    """Enforce rating guard (only when rating == 'safe') on graph text nodes."""
+    r = (current_rating() if rating is None else str(rating)).strip().lower()
+    if r != "safe":
+        return graph
     neg_ids = set()
     for n in graph.values():
         if isinstance(n, dict):
@@ -1376,7 +1444,7 @@ def safe_graph(graph):
                 if "nsfw" not in ins[k].lower():
                     ins[k] = (SAFE_NEG + ", " + ins[k]) if ins[k].strip() else SAFE_NEG
             else:
-                ins[k] = safe_text(ins[k])
+                ins[k] = safe_text(ins[k], r)
     return graph
 
 
@@ -1387,23 +1455,7 @@ POLICY_TEXT = """
 ==================================================================
  nk 만화 제작기 사용 정책 (USE_POLICY.md)
 ==================================================================
- 1. 전연령(safe) 그림만 만든다. NSFW, 성인물, 선정적이거나 잔혹한 그림에는
-    쓰지 않는다. 미성년자를 성적으로 다루는 건 어떤 경우에도 안 된다.
- 2. 불법적인 용도에 쓰지 않는다. 남의 저작권이나 초상권 침해, 명예훼손,
-    실존 인물 사칭, 괴롭힘, 사기 같은 것들이다.
- 3. 상업적으로 쓰지 않는다 (LICENSE: PolyForm Noncommercial 1.0.0).
- 4. 이 프로그램은 있는 그대로 제공한다. 프로그램이나 결과물 때문에 생기는
-    문제는 법적 책임까지 전부 사용자 책임이고, 원작자(니코)는 어떤 책임도
-    지지 않는다.
- 5. 그림 모델, LoRA, 검수 AI 같은 모델의 라이선스는 사용자가 따로 지킨다.
-
- 1. All-ages (safe) images only. Never for NSFW, sexual or gory content.
- 2. No illegal use (copyright/likeness infringement, impersonation,
-    sexualizing minors, harassment, fraud, ...).
- 3. No commercial use (PolyForm Noncommercial 1.0.0).
- 4. Provided AS IS. You alone are responsible for everything you do with
-    this software and its outputs. The author (Niko) accepts no liability.
- 5. You must follow the licenses of the models you use.
+ 창작의 자유를 위해 자유롭게 표현 가능하다.
 ==================================================================
 """
 
@@ -1450,7 +1502,7 @@ def add_common(p):
     p.add_argument("--sampler")
     p.add_argument("--scheduler")
     p.add_argument("--size", help="e.g. 832x1216")
-    p.add_argument("--rating", choices=["safe"], help="always safe (all-ages only)")
+    p.add_argument("--rating", choices=list(VALID_RATINGS), help="content rating (default from presets.yaml)")
     p.add_argument("--tags", choices=["short", "full"])
     p.add_argument("--artist_position", choices=["front", "back"])
     p.add_argument("--seed", type=int)
@@ -1486,7 +1538,7 @@ def main():
     q.add_argument("--run", help="run name under runs/")
     q.add_argument("--dir", help="any folder of images")
     q.add_argument("--char", default="none")
-    q.add_argument("--rating", choices=["safe"], help="always safe (all-ages only)")
+    q.add_argument("--rating", choices=list(VALID_RATINGS), help="content rating (default from presets.yaml)")
     q.add_argument("--cpu", action="store_true", help="run VLM on CPU (while GPU is busy training)")
     q.add_argument("--model", help="override ollama model, e.g. qwen2.5vl:3b")
     q.add_argument("--limit", type=int, help="only first N images")

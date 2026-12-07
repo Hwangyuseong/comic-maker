@@ -16,7 +16,7 @@ title: "제목"
 cast: {hero: mychar, buddy: buddy}         # 요청의 캐릭터: 짧은 이름: 캐릭터 파일 (아래 [캐릭터]에 있는 것만)
 main: hero                                  # 주인공 짧은 이름
 artist: ""                                  # 요청에 있으면 그대로, 없으면 [작가 목록]의 첫 작가 (목록이 비면 비워 둔다)
-locations:                                  # 장소 이름: 배경 태그 (영어 Danbooru 태그, 쉼표로)
+locations:                                  # 장소 이름: 배경 태그 (영어 Danbooru 태그, 쉼표로). indoors 또는 outdoors를 꼭 넣고, 따로 보이는 공간마다 하나씩
   hill: "hill, field, grass, blue sky, cloud, summer, outdoors, day"
 props:                                      # 소품 이름: 태그. 판별기로 확인하고 싶은 중요한 소품은 {tags: "...", qa: true}
   plane: {tags: "paper airplane", qa: true}
@@ -71,6 +71,13 @@ pages:
   **pov**(누운·앉은 사람 눈으로 본 장면 — 그 사람의 다리나 손이 칸 앞에 보이고 상대가 이쪽을 내려다봄)
 - (선택) bg: simple — 반응 컷(놀람·삐짐·충격·부끄러움)의 배경을 비움 (장소 태그 대신 simple background). 쪽당 1~2컷. 여백이 있어야 '일러스트 모음'이 아니라 만화로 보인다
 - loc: locations에 정의한 이름
+- (선택) wear: 이 컷에서 **평소 옷과 다른** 옷 (영어 Danbooru 태그). 사용자가 그 컷의 옷을 따로 정해 줬으면 그 옷을 적는다. 목욕·온천은 `towel around waist`, 수영은 `male swimwear, swim trunks`, 잠은 `pajamas`처럼.
+  (선택) wear_neg: 그 옷을 잘못 그리기 쉬운 모양의 태그. 허리 수건이 가슴까지 올라가면 `naked towel`, 남자 수영복이 여자 수영복이 되면 `one-piece swimsuit`.
+  프로그램이 캐릭터 파일의 평소 옷 문장을 빼고 이 옷으로 바꾸며, 기준 그림도 얼굴·머리만 참고한다. 캐릭터 파일에 옷이 없으면 컷마다 wear로 옷을 정한다. 사람마다 다르면 `{hero: "striped pajamas"}`.
+  같은 장소에서 바로 이어지는 컷은 비워 두면 앞 컷 옷을 이어 입는다. 평소 옷으로 돌아가는 컷은 `usual`.
+  (맨 위 `wear` 목록은 모자처럼 평소 옷 **위에 더하는** 것, 컷 wear는 평소 옷을 **바꾸는** 것)
+- (선택) 알몸: 이 컷이 알몸이면 action/sentence에 노출 낱말(`completely nude`, `naked` 등)을 영어로 쓰고 wear는 비운다 (wear는 옷일 때만).
+  프로그램이 그 컷만 캐릭터 파일의 평소 옷 문장과 옷 태그를 빼고, 기준 그림은 얼굴·머리만 참고한다. 미성년 노출 차단 작품도 노출 낱말을 쓰면 그대로 통과한다.
 - action: 영어 Danbooru 태그만. **동작 1개 + 표정 1~2개** 정도. 문장 금지 (문장은 sentence 칸에).
   - **실제로 있는 태그만.** 틀린 예: `forest path` → `forest, path` / `looking at sky` → `looking up, sky` / `side by side`는 됨 /
     `pillow fight`(207건)·`tug of war`(128건)·`holding sandwich`(182건) 같은 드문 태그 → 태그 대신 sentence 로 풀어 쓴다 (예: `holding food, sandwich`)
@@ -119,6 +126,12 @@ pages:
 6-1. **뒷모습(angle: back)은 페이지당 1컷 이하**, 마지막 큰 컷(big)에는 쓰지 않는다 (뒷모습은 아직 흠이 많음).
 7. 물건이 이야기의 중심이면 props로 정의하고 그 물건이 나오는 컷마다 props에 적는다. 물건의 상태 변화(깨짐·녹음)는 detail 컷 하나로 보여 준다.
 8. 모자·옷처럼 캐릭터가 잠깐 쓰거나 벗는 것은 wear로 컷 범위를 적는다 (벗은 컷은 범위에서 뺀다).
+8-1. **장소는 실제로 따로 보이는 공간마다 하나씩** 정의한다: 건물 바깥 입구, 안쪽 방, 그 안의 특별한 공간(탈의실과 탕, 교실과 복도, 가게 앞과 가게 안)은 다른 장소다.
+   태그에 `indoors`나 `outdoors`를 넣고, 그 공간에만 있는 핵심 사물을 넣는다 (입구 설명 하나로 안쪽까지 그리면 안쪽이 엉뚱하게 나온다).
+8-1-1. 장소 태그에는 사람이 앉거나 기대는 가구(stool·chair·bench·sofa·bed)를 넣지 않는다. 장소 태그는 그 장소 모든 컷에 붙어서 앉는 컷마다 그 가구에 앉힌다. 그 가구는 쓰는 컷의 action에만 적는다.
+8-2. 장소·상황 때문에 평소 옷과 다른 옷을 입는 컷(목욕·수영·잠·운동·교복)이나 사용자가 그 컷의 옷을 따로 정한 컷은 wear를 적는다. 캐릭터 파일에 옷이 없으면 컷마다 wear로 옷을 정한다.
+8-2-1. 알몸을 요구하는 컷은 action/sentence에 노출 낱말(`completely nude`, `naked` 등)을 영어로 적고 wear는 비운다. 그 컷만 평소 옷 문장·옷 태그와 전신 기준 그림(얼굴·머리만)은 프로그램이 처리한다.
+8-3. 행동은 그 장소에서 실제로 하는 행동으로 쓴다. 장소의 규칙과 어긋나는 행동은 쓰지 않는다. 같은 장면·같은 대사(문장부호만 다른 것 포함)를 다시 쓰지 않는다.
 9. 효과음·강조선·표정으로 만화다운 리듬을 준다. 요청의 "요소"(대사량·효과음·강조선 등)를 반드시 반영한다.
 10. 마지막 페이지의 마지막 컷은 이야기를 닫는 그림 (big: true 권장).
 11. 그림 전체를 한 색·흑백으로 바꾸는 태그는 쓰지 않는다: `blue theme` 같은 `~ theme`, monochrome, greyscale, sepia. 분위기는 blue sky, sunset, fog, light rays 처럼 구체적인 것으로. 실내 장소에 night만 쓰면 너무 어두워지니 lamp·campfire 같은 빛을 같이.

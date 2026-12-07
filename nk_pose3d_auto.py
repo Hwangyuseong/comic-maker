@@ -436,6 +436,10 @@ def depth_from_draft(kit, ep, cut, w, h, draft):
     if not dolls:
         print("[pose3d] cut %s: 먼저 그린 그림에서 뼈대를 못 찾음 -> 조종 없이" % cut.get("id"))
         return None
+    if len(dolls) < len(chars):
+        # 둘 중 한 명만 뼈대가 잡힘 (물에 잠기거나 가려진 몸): 한 명짜리 인형 그림으로 조종하면 다른 사람이 엉뚱한 자리에 그려짐
+        print("[pose3d] cut %s: 먼저 그린 그림에서 뼈대를 %d명만 찾음 (%d명 컷) -> 조종 없이" % (cut.get("id"), len(dolls), len(chars)))
+        return None
     rr = R.render(dolls, cam)
     import nk_webtoon as W
     out = os.path.join(W.ep_dir(kit, ep), "poses", "cut%02d_depth3d.png" % int(cut["id"]))

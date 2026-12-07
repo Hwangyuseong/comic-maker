@@ -190,15 +190,16 @@ def run(nk, kit, args):
         crop.save(cp); mcrop.convert("RGB").save(mp)
         d, view = desc_for(ch, c, box, orig.height, args.desc)
         art = c.get("anima_artist", conti.get("artist", ""))
-        head = ", ".join(x for x in ("masterpiece, best quality, score_7, safe", ("@" + art.lstrip("@")) if art else "",
+        head = ", ".join(x for x in (nk.anima_head(A.rating_for(conti, cfg)), ("@" + art.lstrip("@")) if art else "",
                                      "1boy, solo, furry, anthro", view) if x)
         text = "%s. The character: %s." % (head, d)
         up_i = W._upload_input(nk, cfg, cp, "%s_animafix_%s.png" % (args.ep, nm), False)
         up_m = W._upload_input(nk, cfg, mp, "%s_animafix_%s_mask.png" % (args.ep, nm), False)
-        neg = A.NEG + ((", " + ch["anima_face_neg"]) if args.desc == "head" and ch.get("anima_face_neg") else "")
+        neg = A.neg_for(conti) + ((", " + ch["anima_face_neg"]) if args.desc == "head" and ch.get("anima_face_neg") else "")
         g = graph(v, text, neg, up_i, up_m, int(args.seed) + cid, args.denoise, "nk/%s_animafix/%s" % (args.ep, nm))
         t0 = time.time()
-        outs = c_.wait(c_.queue(g), nm)
+        with nk.with_rating(A.rating_for(conti, cfg)):
+            outs = c_.wait(c_.queue(g), nm)
         ims = (outs.get("10") or {}).get("images") or []
         if not ims:
             print("[ERROR] %s: no image" % nm); continue

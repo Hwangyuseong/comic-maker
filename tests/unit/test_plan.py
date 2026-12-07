@@ -174,9 +174,10 @@ def test_anima_duo_head_furry_only_when_needed():
     human = [{"key": "a", "span": (0.5, 1.0), "char": {"tags_short": "1girl, blonde hair"}, "anima": "A", "rp": "smile"},
              {"key": "b", "span": (0.0, 0.5), "char": {"tags_short": "1girl, green hair"}, "anima": "B", "rp": "smile"}]
     t = W._anima_prompt(s, "duo, 2girls, standing, park", human)
-    assert "furry" not in t and "2boys" not in t and "safe, duo, 2girls, standing" in t
+    assert "furry" not in t and "2boys" not in t and "score_7, duo, 2girls, standing" in t
     fur = [dict(human[0], char={"tags_short": "anthro, domestic cat"}), human[1]]
-    assert "safe, 2boys, duo, furry, anthro, standing" in W._anima_prompt(s, "duo, 2boys, standing, park", fur)   # 예전 글과 같음
+    assert "score_7, 2boys, duo, furry, anthro, standing" in W._anima_prompt(s, "duo, 2boys, standing, park", fur)
+    assert "safe, 2boys, duo, furry, anthro, standing" in W._anima_prompt(dict(s, rating="safe"), "duo, 2boys, standing, park", fur)
 
 
 def test_anima_solo_head_follows_character():
@@ -186,9 +187,10 @@ def test_anima_solo_head_follows_character():
     reg = {"tags_short": "1boy, brown hair", "anima": "a boy"}
     nana = {"tags_short": "furry, animal ears", "anima": "a rabbit creature"}
     hero = {"tags_short": "anthro, domestic cat, male, girly", "anima": "Hero"}
-    assert "safe, 1boy, solo, A single" in W._anima_solo({}, cut, reg, "")["text"]
-    assert "safe, solo, furry, anthro, A single" in W._anima_solo({}, cut, nana, "")["text"]
-    assert "safe, 1boy, solo, furry, anthro, A single" in W._anima_solo({}, cut, hero, "")["text"]
+    assert "score_7, 1boy, solo, A single" in W._anima_solo({}, cut, reg, "")["text"]
+    assert "score_7, solo, furry, anthro, A single" in W._anima_solo({}, cut, nana, "")["text"]
+    assert "score_7, 1boy, solo, furry, anthro, A single" in W._anima_solo({}, cut, hero, "")["text"]
+    assert "safe, 1boy, solo, A single" in W._anima_solo({"rating": "safe"}, cut, reg, "")["text"]
 
 
 def test_anima_piggyback_rider_head_only():

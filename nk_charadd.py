@@ -250,7 +250,7 @@ def run_add(nk, kit, args):
     # 1) 시험 그림: 이름·작품 태그만 + 단색 배경 (외형만 보이게)
     cfg = nk.load_presets()
     import argparse
-    ns = argparse.Namespace(preset=args.artist, extra=None, neg=None, lora=None, size="832x1216", rating="safe", cfg=None,
+    ns = argparse.Namespace(preset=args.artist, extra=None, neg=None, lora=None, size="832x1216", rating=None, cfg=None,
                             steps=None, sampler=None, scheduler=None, quality=None, year=None, artist=None, artist_weight=None,
                             artist_position=None, tags=None, strength=None, charlora=None, hires=0, hires_denoise=None,
                             hires_steps=None, hires_method=None, upscale_model=None)

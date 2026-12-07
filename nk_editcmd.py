@@ -166,15 +166,30 @@ def validate(kit, ctx, raw, text):
 
 
 def ask_ollama(cfg, messages, cpu=False):
-    """로컬 Ollama 에 JSON 으로 답하게 함. (dict, 걸린 초) / 꺼져 있으면 RuntimeError"""
+    """로컬 LLM(Basalt/Ollama) 에 JSON 으로 답하게 함. (dict, 걸린 초) / 꺼져 있으면 RuntimeError"""
     import urllib.request, urllib.error, time
+    import nk_basalt
     q = cfg.get("qa") or {}
+    model = q.get("model", "gemma4:e4b-it-qat")
+    t0 = time.time()
+    if nk_basalt.is_basalt_model(model) and not os.environ.get("NK_OLLAMA"):
+        try:
+            txt, _ = nk_basalt.chat_text(
+                nk_basalt.base_url(q), model, messages,
+                temperature=0, max_tokens=2048, schema=SCHEMA, timeout=300, unload_after=True, qa_cfg=q,
+            )
+        except (urllib.error.URLError, OSError) as e:
+            raise RuntimeError("Basalt 가 꺼져 있거나 응답이 없음 (%s) — Basalt 서버를 켠 뒤 다시 시도해 주세요" % e)
+        m = re.search(r"\{.*\}", txt, re.S)
+        try:
+            return json.loads(m.group(0) if m else txt), time.time() - t0
+        except Exception:
+            return {"action": "unknown", "note": "답을 못 읽음: %s" % txt[:80]}, time.time() - t0
     url = str(q.get("ollama", "http://127.0.0.1:11434")).rstrip("/")
-    body = {"model": q.get("model", "gemma4:e4b-it-qat"), "stream": False, "messages": messages, "format": SCHEMA, "keep_alive": "2m",
+    body = {"model": model, "stream": False, "messages": messages, "format": SCHEMA, "keep_alive": "2m",
             "options": {"temperature": 0, "num_ctx": 4096}}
     if cpu:
         body["options"]["num_gpu"] = 0          # 그림 그리는 중이면 그래픽 카드를 안 건드림 (느리지만 안 겹침)
-    t0 = time.time()
     try:
         req = urllib.request.Request(url + "/api/chat", data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"})
         r = json.loads(urllib.request.urlopen(req, timeout=300).read().decode("utf-8"))

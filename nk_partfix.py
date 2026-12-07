@@ -33,8 +33,9 @@ def desc_for(ch, part):
 
 
 def part_text(ch, part, artist):
+    import nk
     tags = [t.strip().lower() for t in str(ch.get("tags_short", "")).split(",")]
-    head = ["masterpiece, best quality, score_7, safe"]
+    head = [nk.anima_head()]
     if artist:
         head.append("@" + str(artist).lstrip("@"))
     head.append("solo")

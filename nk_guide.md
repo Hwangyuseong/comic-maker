@@ -26,7 +26,7 @@ cd <키트 폴더>
 | `--artist` `--artist_weight` | 작가 태그 직접 | `--artist "artist name" --artist_weight 1.3` |
 | `--cfg` `--steps` `--size` | 샘플러 값 | `--cfg 3.5 --size 1024x1024` |
 | `--quality on/off` | 품질 태그 넣기/빼기 | `--quality off` |
-| `--rating safe/nsfw/explicit` | 등급 | `--rating explicit` |
+| `--rating free/safe/sensitive/questionable/explicit` | 등급 (기본은 presets.yaml) | `--rating explicit` |
 | `--year` | 연도 태그 | `--year 2023` |
 | `--tags short/full` | 캐릭터 외형 태그 전부 넣기 | `--tags full` |
 | `--lora 파일:강도` | LoRA 추가 (반복 가능) | `--lora my_style.safetensors:0.7` |

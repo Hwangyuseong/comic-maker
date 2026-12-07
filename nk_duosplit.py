@@ -152,7 +152,8 @@ def region_text(A, W, conti, cut, ch, role, artist, look=False):
     ctag = ""
     if A.char_tags_on(conti) and not ch.get("anima_lora"):          # 두 명 컷의 핵심 태그는 사람별 글에 (nk_animacut.cut_text 와 같은 규칙)
         ctag = ", ".join(x for x in (str(ch.get("trigger") or "").strip(), str(ch.get("tags_full") or "").strip()) if x)
-    tags = _dedupe(["masterpiece, best quality, score_7, safe", ("@" + artist.lstrip("@")) if artist else "",
+    import nk
+    tags = _dedupe([nk.anima_head(A.rating_for(conti)), ("@" + artist.lstrip("@")) if artist else "",
                     str(conti.get("anima_tags") or ""), W.head_tags(ch), ctag, "looking at another" if look else "",
                     ", ".join(act), pos])
     return "%s. %s." % (tags, d) if d else tags + "."

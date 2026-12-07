@@ -396,7 +396,8 @@ def _titled_default(nk, kit, final):
     lora = [os.path.splitext(os.path.basename(f))[0] for f in sorted(glob.glob(os.path.join(cdir, "*.yaml")))
             if not os.path.basename(f).startswith("_") and (nk.load_yaml(f) or {}).get("lora")]
     char = nk.load_char(lora[0]) if lora else None        # LoRA 캐릭터가 있으면 그 LoRA 노드까지 파일에 넣음
-    pos = "%quality%, %artist%, safe, %char%, %scene%"
+    r = str(s.get("rating") or "").strip().lower()
+    pos = ", ".join(x for x in ("%quality%", "%artist%", r if r in nk.TAGGED_RATINGS else "", "%char%", "%scene%") if x)
     g = nk.build_graph(cfg, s, char, pos, "%negative%", 1, 1, "nk/flow_default")
     nk.apply_cfg_rescale(g)                         # 지금 nk 그리기와 똑같이 (CFG 0.2 노드를 파일 안에 넣어 둠)
     titles = {"6": "NK prompt", "7": "NK negative", "3": "NK seed", "11": "NK seed", "5": "NK size", "9": "NK output",

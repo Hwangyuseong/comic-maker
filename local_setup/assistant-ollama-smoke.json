@@ -1,0 +1,23 @@
+{
+  "ok": true,
+  "seconds": 16.3,
+  "reply": {
+    "reply": "선명한 일본 TV 애니메이션 스타일로 하루의 특징을 살려 캐릭터 설정을 정리했습니다.",
+    "questions": [],
+    "proposal": {
+      "kind": "characters",
+      "title": "캐릭터 설정 제안",
+      "characters": [
+        {
+          "key": "haru",
+          "name": "하루",
+          "appearance": "검은 단발머리, 초록 재킷을 입은 성인 여성",
+          "personality": "차분한 말투와 성격",
+          "anima": "adult woman with black bob hair wearing a green jacket",
+          "tags": "black bob hair, green jacket, adult female, calm expression"
+        }
+      ]
+    }
+  },
+  "validated_kind": "characters"
+}

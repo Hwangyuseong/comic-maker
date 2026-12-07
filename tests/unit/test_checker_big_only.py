@@ -107,13 +107,19 @@ def test_workshop_reads_notes_from_compile_output():
 
 
 def test_anima_negative_has_rating_guard():
-    """다시 빠지지 않게"""
+    """기본 자유 모드에서는 등급 차단을 강제하지 않고, rating=='safe'일 때만 등급 부정어를 넣는다."""
     import nk_animacut, nk_webtoon
     for neg in (nk_animacut.NEG, nk_webtoon.ANIMA_NEG):
         t = [x.strip() for x in neg.split(",")]
-        assert "nsfw" in t, neg
-    t = [x.strip() for x in nk_animacut.NEG.split(",")]
-    assert "explicit" in t and "sensitive" in t
+        assert "nsfw" not in t and "explicit" not in t, neg
+    safe_cut = [x.strip() for x in nk_animacut.neg_for({"rating": "safe"}).split(",")]
+    assert "nsfw" in safe_cut and "explicit" in safe_cut and "sensitive" in safe_cut
+    free_cut = [x.strip() for x in nk_animacut.neg_for({"rating": "free"}).split(",")]
+    assert "nsfw" not in free_cut and "explicit" not in free_cut and "sensitive" not in free_cut
+    safe_wt = [x.strip() for x in nk_webtoon.anima_neg("safe").split(",")]
+    assert "nsfw" in safe_wt and "explicit" in safe_wt
+    free_wt = [x.strip() for x in nk_webtoon.anima_neg("free").split(",")]
+    assert "nsfw" not in free_wt and "explicit" not in free_wt
 
 
 def test_speed_patch_off_by_default():

@@ -61,8 +61,30 @@ ANIMA_DEFAULTS = {"anima_tags": "anime coloring, flat color, lineart", "anima_ne
 LOC_NEG_INDOORS = "simple background, white background, outdoors"
 
 
+LOC_NEG_PLAIN = "simple background, white background"
+# 장소 설명이 태그('forest, outdoors')가 아니라 영어 문장일 때도 실내/실외를 알아봄.
+# 예전엔 쉼표 조각이 정확히 'indoors' 일 때만 실내로 봐서, 'A neighborhood bathhouse with ... wooden floors' 같은
+# 실내 문장에 부정어 'indoors' 가 붙어 실내를 막았음 (목욕탕이 야외 대야처럼 나옴).
+# 실내 단서와 실외 단서가 둘 다 있거나 둘 다 없으면 어느 쪽도 막지 않음 (모르면 막지 않기).
+_IN_WORDS = re.compile(r"\b(indoors?|interior|inside|room|rooms|hallway|corridor|ceiling|ceilings)\b", re.I)
+_OUT_WORDS = re.compile(r"\b(outdoors?|outside|exterior|sky|skies)\b", re.I)
+
+
+def _loc_side(tags):
+    """'in' / 'out' / '' (모름) — 장소 설명이 실내인지 실외인지"""
+    t = str(tags or "")
+    parts = [x.strip().lower() for x in t.split(",")]
+    if "indoors" in parts and "outdoors" not in parts:
+        return "in"
+    if "outdoors" in parts and "indoors" not in parts:
+        return "out"
+    i, o = bool(_IN_WORDS.search(t)), bool(_OUT_WORDS.search(t))
+    return "in" if i and not o else "out" if o and not i else ""
+
+
 def _loc_neg(tags):
-    return LOC_NEG_INDOORS if "indoors" in [t.strip().lower() for t in str(tags).split(",")] else LOC_NEG
+    side = _loc_side(tags)
+    return LOC_NEG_INDOORS if side == "in" else LOC_NEG if side == "out" else LOC_NEG_PLAIN
 DUO_LORA_NEG = "horns, heterochromia, orange eyes, long hair"
 
 
@@ -102,30 +124,40 @@ def _fix_tags(db, text, W):
     진짜 태그 조각이 없으면 그대로 둠 (모델이 느슨한 단어로라도 읽음). 돌려줌: (고친 문자열, [(원래, 바꾼 것)])"""
     if not db:
         return text, []
+    skip = ("two", "small", "large", "big", "the", "a", "at", "on", "in", "of", "by", "side", "down", "up",
+            "heavy", "little", "gentle", "soft", "bright", "light", "dark", "huge", "tiny", "very", "slightly",
+            "slow", "fast", "strong", "wet", "cold", "warm", "happy", "sad", "cute", "old", "new", "long", "short")
     out, changed = [], []
     for t in _tags(text):
         st, _ = W._tag_verdict(db, t)
         if st != "NOT A TAG" or t.startswith("("):
             out.append(t); continue
         words = [w for w in re.split(r"[\s_]+", t) if w]
-        best = None
-        for n in range(len(words) - 1, 0, -1):          # 긴 조각부터
+        # 긴 조각부터, 겹치지 않게 진짜 태그를 모두 찾음. 예전엔 하나만 남겨서
+        # 'snow-covered ruined castle ruins at sunset with orange and purple sky' -> 'purple sky' (성·노을이 사라짐)
+        used, found = [False] * len(words), []
+        for n in range(len(words) - 1, 0, -1):
             for i in range(0, len(words) - n + 1):
+                if any(used[i:i + n]):
+                    continue
                 cand = " ".join(words[i:i + n])
-                if cand.lower() in ("two", "small", "large", "big", "the", "a", "at", "on", "in", "of", "by", "side", "down", "up",
-                                    "heavy", "little", "gentle", "soft", "bright", "light", "dark", "huge", "tiny", "very", "slightly",
-                                    "slow", "fast", "strong", "wet", "cold", "warm", "happy", "sad", "cute", "old", "new", "long", "short"):
+                if cand.lower() in skip:
                     continue
                 if W._tag_verdict(db, cand)[0] in ("ok", "color+tag"):
-                    best = cand; break
-            if best:
-                break
-        if best:
-            if best not in out:
-                out.append(best)
-            changed.append((t, best))
-        else:
-            out.append(t)
+                    found.append((i, cand))
+                    for j in range(i, i + n):
+                        used[j] = True
+        found = [c for _, c in sorted(found)]
+        if not found:
+            out.append(t); continue
+        # 네 낱말 이상의 설명은 원래 문장도 남김 (Anima 는 문장도 읽음, 태그 조각만으론 관계·분위기를 잃음).
+        # 짧은 말('gentle smile', 'large snowball')은 예전처럼 태그로만
+        keep = len(words) >= 4
+        add = ([t] if keep else []) + [c for c in found if c not in out]
+        for x in add:
+            if x not in out:
+                out.append(x)
+        changed.append((t, (t + " + " if keep else "") + ", ".join(found)))
     return ", ".join(out), changed
 
 
@@ -333,7 +365,7 @@ def compile_plan(plan, chars_info=None, kit=None):
         conti["pose3d"] = p3
     if plan.get("color_match"):
         conti["color_match"] = True
-    for k in ("char_tags", "gaze", "pose3d_arms", "hug_yaw", "pose3d_strength", "region_strength", "char_neg", "duo_strength", "scene3d_parts", "auto_retry", "hand_refine"):
+    for k in ("char_tags", "gaze", "pose3d_arms", "hug_yaw", "pose3d_strength", "region_strength", "char_neg", "duo_strength", "scene3d_parts", "auto_retry", "hand_refine", "minor_guard"):
         if plan.get(k) not in (None, ""):
             conti[k] = plan[k]
     for k in ("anima_tags", "anima_neg"):
@@ -344,6 +376,11 @@ def compile_plan(plan, chars_info=None, kit=None):
         conti["story"] = str(plan["story"]).strip()
     if rules_off:
         conti["rules_off"] = sorted(rules_off)      # 시험 편 표시 (자리 잡기 동작 문장 등 시험용 기능이 이것을 봄)
+    if plan.get("assistant_reference_mode"):
+        conti["assistant_reference_mode"] = plan["assistant_reference_mode"]
+    if plan.get("assistant_refs") and plan.get("assistant_reference_mode") not in ("style", "none"):
+        conti["assistant_refs"] = plan["assistant_refs"]
+        conti["duo_split"] = "off"
     sr = plan.get("style_ref")
     if sr is None and kit and os.path.exists(os.path.join(kit, "styles", "%s.png" % conti["artist"])):
         sr = "styles/%s.png" % conti["artist"]
@@ -365,6 +402,7 @@ def compile_plan(plan, chars_info=None, kit=None):
         world["props"][k] = {"tags": fix(v["tags"], "prop %s" % k)}
 
     pages, cid, duo_ids, person_cuts, prop_qa = [], 0, [], 0, {}
+    wear_prev = [None, "", ""]                   # (앞 컷 장소, 앞 컷 옷, 앞 컷 옷 부정어)
     total = sum(len(p.get("cuts") or []) for p in plan.get("pages") or [])
     for pi, pg in enumerate(plan.get("pages") or [], 1):
         cuts = []
@@ -454,6 +492,34 @@ def compile_plan(plan, chars_info=None, kit=None):
                 c["pop"] = True
             if pc.get("neg"):
                 c["neg"] = pc["neg"]
+            # 컷 wear: 이 컷에서 평소 옷 대신 입는 옷 (목욕탕 수건, 수영복, 잠옷, 교복 ...). 문자열이면 컷의 모든 사람,
+            # {사람: 옷} 이면 그 사람만. replace: 그리는 쪽에서 캐릭터 고정 외형의 평소 옷 문장을 빼고 이 옷으로 바꿈 (nk_studio_wear).
+            # 계획표 맨 위 wear 목록(모자처럼 평소 옷 위에 더하는 것)은 replace 없이 그대로 더함
+            cw = pc.get("wear")
+            # 같은 장소에서 바로 이어지는 컷이 옷을 비워 두면 앞 컷 옷을 이어 입음 (AI가 탕 안 컷마다 적는 걸 잊음).
+            # 'usual' = 평소 옷으로 돌아감
+            # wear_neg: 그 옷을 잘못 그리는 모양 (예: 허리 수건이 가슴까지 올라간 naked towel). 문자열 또는 {사람: 말}
+            cn = pc.get("wear_neg")
+            if not cw and loc and loc == wear_prev[0]:
+                cw, cn = wear_prev[1], (cn or wear_prev[2])
+            if isinstance(cw, str) and cw.strip().lower() in ("usual", "usual clothes", "default", "none"):
+                cw, cn = "", ""
+            wear_prev[0], wear_prev[1], wear_prev[2] = loc, cw, cn
+
+            def _wear(text, neg, wk=None):
+                # tags = 태그 사전으로 고친 것 (장면 태그), desc = 쓴 그대로 (인물 설명 'Wearing ...' 문장 — 사전이 'towel' 로 줄여도 '허리'를 잃지 않게)
+                e = {"tags": fix(text.strip(), "cut %d wear" % cid), "desc": " ".join(text.split()), "cuts": str(cid), "replace": True}
+                if wk:
+                    e = dict({"who": wk}, **e)
+                if str(neg or "").strip():
+                    e["neg"] = " ".join(str(neg).split())
+                world["wear"].append(e)
+            if who and isinstance(cw, str) and cw.strip():
+                _wear(cw, cn if isinstance(cn, str) else "")
+            elif who and isinstance(cw, dict):
+                for wk, wv in cw.items():
+                    if wk in who and str(wv or "").strip():
+                        _wear(str(wv), cn.get(wk, "") if isinstance(cn, dict) else cn, wk)
             if pc.get("qa"):
                 c.setdefault("qa", []).extend(pc["qa"])
             sc = pc.get("scene") or pc.get("sentence")
@@ -568,6 +634,15 @@ def run_compile(nk, kit, args):
         conti, notes = compile_plan(plan, info, kit)
     except ValueError as e:
         print("[ERROR] plan:", e); sys.exit(1)
+    n_pages = len(conti["pages"])
+    n_cuts = sum(len(p["cuts"]) for p in conti["pages"])
+    if str(plan.get("format") or "").strip().lower() == "strip":
+        # 세로 웹툰: 같은 계획표를 쪽 대신 한 줄로 이어 붙임 (연재 도우미의 '세로 웹툰' 선택)
+        W._flatten_pages(nk, conti)
+        conti["format"] = "strip"
+        conti.pop("pages", None)
+        for cut in conti["cuts"]:
+            cut.pop("rect", None); cut.pop("page", None)
     out = os.path.join(d, "conti.yaml")
     if os.path.exists(out) and not getattr(args, "dry", False):
         old = open(out, encoding="utf-8").read()
@@ -581,8 +656,7 @@ def run_compile(nk, kit, args):
     else:
         open(out, "w", encoding="utf-8").write(text)
         print("conti ->", out)
-    n_cuts = sum(len(p["cuts"]) for p in conti["pages"])
-    print("%d pages, %d cuts, director notes %d" % (len(conti["pages"]), n_cuts, len(notes)))
+    print("%d pages, %d cuts, director notes %d" % (n_pages, n_cuts, len(notes)))
     for n in notes:
         print("  -", n)
     # 글쓴이에게 돌려줄 고칠 점 (웹 AI는 사람이 붙여 넣어 되돌림: fix_prompt.md). 태그 이름은 위 D7이 이미 고침
@@ -662,6 +736,9 @@ def _extract_yaml(raw):
 
 def _ollama_chat(url, model, messages, num_ctx, temperature, cpu=False):
     import urllib.request, urllib.error
+    import nk_basalt
+    if nk_basalt.is_basalt_model(model) and not os.environ.get("NK_OLLAMA"):
+        return nk_basalt.chat_text(nk_basalt.base_url(), model, messages, temperature=float(temperature), timeout=3600)
     body = {"model": model, "stream": False, "messages": messages, "keep_alive": "2m",
             "options": {"temperature": float(temperature), "num_ctx": int(num_ctx)}}
     if cpu:

@@ -66,11 +66,24 @@ class Camera:
 HEAD_PARTS = ("neck", "head", "nose", "muzzle", "ear_r", "ear_l")      # 얼굴이 칸 밖인 사람(no_head)에게서 빼는 조각
 
 
+HIDDEN_PARTS = {"leg": ("thigh_", "shin_", "kneecap_", "foot_"), "shin": ("shin_", "foot_"),
+                "arm": ("uarm_", "farm_", "hand_"), "farm": ("farm_", "hand_")}
+
+
+def _visible(d, ps):
+    """그림에서 안 보였던 팔다리 조각(d.hidden: 'l_leg', 'r_shin', 'l_arm', 'r_farm')을 뺌. 목록 자세 인형에는 hidden 이 없음"""
+    hid = getattr(d, "hidden", None)
+    if not hid:
+        return ps
+    drop = {pre + h.split("_", 1)[0] for h in hid for pre in HIDDEN_PARTS[h.split("_", 1)[1]]}
+    return [p for p in ps if p[1] not in drop]
+
+
 def doll_parts(d, fit=False):
     """인형 조각 목록 (body.Doll.primitives). 얼굴이 칸 밖인 사람(shape 의 no_head) = 머리·목·코·귀를 빼고 목 자리에서 위로 기둥(neck_up)을 세움.
     깊이 그림에 인형 머리가 보이면 얼굴이 그려지고, 몸통 위가 둥글게 끝나면 모델이 그걸 머리로 읽음 -> 기둥이 칸 가장자리에서 잘리게.
     fit=True (카메라 거리 계산) 면 기둥도 뺌."""
-    ps = d.primitives()
+    ps = _visible(d, d.primitives())
     if not d.b.get("no_head"):
         return ps
     ps = [p for p in ps if p[1] not in HEAD_PARTS]

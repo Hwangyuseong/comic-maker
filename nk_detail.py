@@ -135,7 +135,7 @@ def run(nk, kit, args):
                     text, ng = r["text"].rstrip(". ") + ". " + WORDS[kind] + ".", r["negative"]
                 else:
                     head = r["text"].split(". ")[0].split(", ")
-                    keep = [x for x in head if x.startswith("@") or x in ("masterpiece", "best quality", "score_7", "safe", "anime coloring", "flat color", "lineart")]
+                    keep = [x for x in head if x.startswith("@") or x in ("masterpiece", "best quality", "score_7", "safe", "sensitive", "questionable", "explicit", "anime coloring", "flat color", "lineart")]
                     ctx = [x for x in CONTEXT if x in r["text"]]
                     text = ", ".join(keep + ctx) + ". " + PART_TEXT[kind] + "."
                     ng = r["negative"] + ", " + PART_NEG

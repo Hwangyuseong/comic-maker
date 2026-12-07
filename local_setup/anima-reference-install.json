@@ -1,0 +1,9 @@
+{
+  "node_commit": "99c222e1c2da472f4b514583b2dbd1b5afb4bdd9",
+  "model": "anima_ref_adapter_v2_r64.safetensors",
+  "bytes": 183605032,
+  "sha256": "71dda6079e18d354e16e3347bc49a9b710afd9495c378efbb833d30cac9cb81b",
+  "controls_node_commit": "cce21bbfb804aacaa1a374e4c6f0ea52bc3bddbe",
+  "controls_source": "https://github.com/quinteroac/ComfyUI-Anima-CharRef-LLLite",
+  "verified_generation": "work_b806ecd9c8af/task_8891941ddd84"
+}

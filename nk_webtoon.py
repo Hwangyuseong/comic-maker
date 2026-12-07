@@ -132,6 +132,10 @@ def load_conti(nk, kit, ep):
         cut.setdefault("size", "wide")
         cut.setdefault("text", [])
     _resolve_cast(nk, c)
+    import nk_studio_wear                          # 프로젝트(연재) 설정의 「미성년 노출 차단」 체크가 있으면 그것을 따름 (plan의 minor_guard보다 우선)
+    pg = nk_studio_wear.project_guard(kit, ep_dir(kit, ep))
+    if pg is not None:
+        c["minor_guard"] = pg
     return c
 
 
@@ -166,6 +170,8 @@ def _resolve_cast(nk, c):
             cut["_char"], cut["_charkey"] = None, None
         else:
             cut["_char"], cut["_charkey"] = get(key), key
+    import nk_studio_wear                         # 컷 옷(world.wear)이 있으면 그 컷만 평소 옷 문장을 뺀 사람 사본으로
+    nk_studio_wear.dress_cast(c)
 
 
 def _is_duo(cut):
@@ -344,6 +350,10 @@ def _world_for(c, cut):
         add(w.get("object_cut"), "w_object")
     if w.get("neg_always"):
         negs.append(w["neg_always"])
+    import nk_studio_wear
+    if nk_studio_wear.guard_on(c, cut):           # 작품 설정 minor_guard: true 인 작품만 — 미성년 인물 컷의 노출 말은 빼고 부정어로
+        tags = [nk_studio_wear.strip_nudity(t) for t in tags]
+        negs.append(nk_studio_wear.MINOR_NEG)
     return ", ".join(t for t in tags if t), ", ".join(n for n in negs if n), qa
 
 
@@ -373,7 +383,11 @@ def _world_role(c, cut, who):
                 it.setdefault("id", "w_%s%d" % (key, i))
                 it.setdefault("must", False)
                 qa.append(it)
-    return ", ".join(tags), ", ".join(negs), qa
+    import nk_studio_wear
+    if nk_studio_wear.guard_on(c, cut):
+        tags = [nk_studio_wear.strip_nudity(t) for t in tags]
+        negs.append(nk_studio_wear.MINOR_NEG)
+    return ", ".join(t for t in tags if t), ", ".join(negs), qa
 
 
 def _load_tagdb(kit):
@@ -448,6 +462,8 @@ def tag_report(kit, conti, cuts, quiet_ok=True):
         text = ", ".join(x for x in [ct.get("scene"), ct.get("extra"), wt] + roles if x)
         probs = []
         for t in [x for x in text.split(",") if x.strip()]:
+            if len(t.split()) >= 4:          # 설명 문장(nk_plan D7 이 태그 조각을 따로 붙여 둠)은 태그 경고에서 뺌
+                continue
             st, n = _tag_verdict(db, t)
             if st in ("weak", "NOT A TAG"):
                 probs.append("%s(%s)" % (t.strip(), st if st != "weak" else "%d posts" % n))
@@ -1325,9 +1341,17 @@ ANIMA = {"unet": "anima-turbo-v1.1.safetensors", "clip": "qwen_3_06b_base.safete
          "steps": 10, "sampler": "res_multistep", "scheduler": "simple", "shift": 3.0}
 ANIMA_NODES = ["UNETLoader", "CLIPLoader", "ModelSamplingAuraFlow", "EmptySD3LatentImage"]
 ANIMA_NEG = ("worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration, "
-             "nsfw, explicit, realistic, text, watermark, comic, 2koma, split screen, multiple views, "
+             "realistic, text, watermark, comic, 2koma, split screen, multiple views, "
              "panel border, border")      # 캐릭터마다 다른 부정어는 캐릭터 파일 negative_extra 로
-_NOOB_ONLY = ("masterpiece", "best quality", "newest", "absurdres", "highres", "safe", "duo", "2boys")
+ANIMA_RATING_NEG = "nsfw, explicit"
+_NOOB_ONLY = ("masterpiece", "best quality", "newest", "absurdres", "highres", "safe", "sensitive", "questionable", "explicit", "duo", "2boys")
+
+
+def anima_neg(rating=None):
+    """Return Anima base negative tags, including rating guard only when rating=='safe'."""
+    import nk
+    r = (nk.current_rating() if rating is None else str(rating)).strip().lower()
+    return (ANIMA_NEG + ", " + ANIMA_RATING_NEG) if r == "safe" else ANIMA_NEG
 
 
 def _anima_mode(mode, d):
@@ -1365,7 +1389,8 @@ On the right, B." 처럼 사람마다 따로 쓰면 1024 정사각에서 두 칸
     fur = any(("furry" in str((r.get("char") or {}).get(k, "")) or "anthro" in str((r.get("char") or {}).get(k, "")))
               for r in regions for k in ("tags_short", "tags_full"))
     boys = "2boys, " if "2boys" in [t.lower() for t in tags] else ""      # 2boys·duo 는 _NOOB_ONLY 로 장면에서 빠짐 -> 여기서 (털 편은 예전과 같은 글)
-    head = ("masterpiece, best quality, score_7, safe, " + boys + "duo, " + ("furry, anthro, " if fur else "") + ", ".join(scene) + ". "
+    import nk
+    head = (nk.anima_head(s.get("rating")) + ", " + boys + "duo, " + ("furry, anthro, " if fur else "") + ", ".join(scene) + ". "
             "One single illustration of two characters together in the same place" + (", " + cams if cams else "") + ". ")
     act = _anima_interaction(base_pos, rs) if interact else None
     if act and act[0] == "piggyback":
@@ -1420,7 +1445,7 @@ def _anima_init(g, s, text, seed, a1):
     g["602"] = {"class_type": "VAELoader", "inputs": {"vae_name": ANIMA["vae"]}}
     g["603"] = {"class_type": "ModelSamplingAuraFlow", "inputs": {"model": ["600", 0], "shift": ANIMA["shift"]}}
     g["604"] = {"class_type": "CLIPTextEncode", "inputs": {"text": text, "clip": ["601", 0]}}
-    g["605"] = {"class_type": "CLIPTextEncode", "inputs": {"text": ANIMA_NEG, "clip": ["601", 0]}}
+    g["605"] = {"class_type": "CLIPTextEncode", "inputs": {"text": anima_neg(s.get("rating")), "clip": ["601", 0]}}
     g["606"] = {"class_type": "EmptySD3LatentImage", "inputs": {"width": W, "height": H, "batch_size": 1}}
     g["607"] = {"class_type": "KSampler", "inputs": {"seed": int(seed), "steps": ANIMA["steps"], "cfg": 1.0,
                                                      "sampler_name": ANIMA["sampler"], "scheduler": ANIMA["scheduler"],
@@ -1441,14 +1466,16 @@ def _anima_solo(conti, cut, char, wt):
     a1 = float((conti.get("duo") or {}).get("anima_denoise", 0.55)) if v is True else float(v)
     tags = [t.strip() for t in (_joined(cut.get("scene"), wt) or "").split(",") if t.strip()]
     tags = [t for t in tags if t.lower() not in ("solo", "no humans", "anime coloring", "official art")]
+    import nk
+    ahead = nk.anima_head((conti or {}).get("rating"))
     if char is None:
-        head = "masterpiece, best quality, score_7, safe, no humans, A single continuous scene, "
+        head = ahead + ", no humans, A single continuous scene, "
         return {"text": head + ", ".join(tags) + ".", "a1": a1}
     desc = char.get("anima") or char.get("trigger", "")
     ct = " ".join(str(char.get(k, "")) for k in ("tags_short", "tags_full"))
     fur = "furry" in ct or "anthro" in ct
     boy = "1boy" in ct or " male" in " " + ct.replace(",", " ")
-    head = ("masterpiece, best quality, score_7, safe, " + ("1boy, " if boy else "") + "solo, " + ("furry, anthro, " if fur else "")
+    head = (ahead + ", " + ("1boy, " if boy else "") + "solo, " + ("furry, anthro, " if fur else "")
             + "A single continuous scene, ")
     return {"text": head + ", ".join(tags) + ". The character: " + desc + ".", "a1": a1}
 
@@ -1797,7 +1824,7 @@ def _qa_one(nk, qa_cfg, folder, cchar, f):
         return {"file": f, "pass": not fails, "fails": fails, "soft_fails": soft, "answers": answers}
     c2 = dict(cchar)
     c2["qa_checklist"] = vlm_items
-    r = nk.qa_folder(folder, c2, qa_cfg, "safe", files=[f])[0]
+    r = nk.qa_folder(folder, c2, qa_cfg, nk.current_rating() or "free", files=[f])[0]
     r["fails"] = fails + r["fails"]
     r["soft_fails"] = soft + r.get("soft_fails", 0)
     r["answers"] = dict(answers, **r["answers"])
@@ -3324,6 +3351,13 @@ def new(nk, kit, args):
 def add_parser(sub, nk, kit):
     ep = sub.add_parser("ep", help="webtoon episode: new / make / redo / pick / letter")
     esub = ep.add_subparsers(dest="ep_cmd")
+    a = esub.add_parser("studio-job", help="run a native studio assistant task")
+    a.add_argument("ep"); a.add_argument("task")
+    a.set_defaults(func=lambda x: __import__("nk_studio_tasks").run(nk, kit, x))
+    a = esub.add_parser("assistant-job", help="run an approved assistant snapshot")
+    a.add_argument("ep")
+    a.set_defaults(func=lambda x: __import__("nk_assistant_jobs").run(nk, kit, x))
+
     a = esub.add_parser("new"); a.add_argument("ep"); a.add_argument("--force", action="store_true")
     a.set_defaults(func=lambda x: new(nk, kit, x))
     for name, fn in (("make", make), ("redo", redo)):

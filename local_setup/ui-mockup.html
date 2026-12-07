@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>만화 작업실 · 화면 시안</title>
+<style>
+:root{--bg:#f4f5f7;--side:#fbfbfc;--panel:#fff;--sunk:#f0f1f4;--ink:#171a1f;--ink2:#4a505a;--mute:#7b828d;--line:#e3e5ea;--line2:#d2d6dd;
+ --acc:#2f5fe0;--acc-soft:#e9effd;--acc-ink:#1d45b8;--ok:#1a8a52;--ok-soft:#e4f5ec;--warn:#a86a08;--warn-soft:#fbf0d9;--bad:#c5362f;--bad-soft:#fdeceb;--shadow:0 1px 2px rgba(16,24,40,.06),0 4px 14px rgba(16,24,40,.05)}
+:root[data-theme=dark]{--bg:#111318;--side:#15181d;--panel:#1b1e24;--sunk:#14161b;--ink:#eceef1;--ink2:#b9bec7;--mute:#868d99;--line:#2a2e36;--line2:#3a3f49;
+ --acc:#6f9bff;--acc-soft:#1c2a4d;--acc-ink:#a9c3ff;--ok:#4cc27f;--ok-soft:#143424;--warn:#e0a84a;--warn-soft:#3a2c10;--bad:#ff7a70;--bad-soft:#3d1a18;--shadow:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.25)}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line2);background:var(--panel);border-radius:8px;padding:7px 13px;font-weight:500}
+button:hover{border-color:var(--mute)}button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button.pri:hover{filter:brightness(1.07)}
+button.ghost{border-color:transparent;background:transparent;color:var(--ink2)}button.ghost:hover{background:var(--sunk)}
+button.sm{padding:4px 10px;font-size:12.5px;border-radius:7px}button.danger{color:var(--bad);border-color:var(--bad-soft);background:var(--bad-soft)}
+h1,h2,h3,p{margin:0}.mute{color:var(--mute)}.sp{flex:1}
+.app{display:grid;grid-template-columns:232px minmax(0,1fr) 384px;grid-template-rows:52px minmax(0,1fr);height:100vh}
+.app.nodock{grid-template-columns:232px minmax(0,1fr) 0}.app.nodock .dock{display:none}
+
+/* 머리줄 */
+.topbar{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:0 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{font-weight:700;font-size:15px;display:flex;align-items:center;gap:9px;width:216px}.brand i{width:22px;height:22px;border-radius:6px;background:var(--acc);display:inline-block}
+.crumb{display:flex;gap:7px;align-items:center;color:var(--mute);font-size:13px}.crumb b{color:var(--ink);font-weight:600}.crumb a{color:var(--ink2);text-decoration:none}
+.health{display:flex;gap:6px}.dotchip{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink2);padding:3px 9px;border:1px solid var(--line);border-radius:999px}
+.dotchip::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.seg{display:inline-flex;background:var(--sunk);border-radius:9px;padding:3px;gap:2px}.seg button{border:0;background:transparent;padding:5px 12px;font-size:12.5px;color:var(--ink2);border-radius:7px}.seg button.on{background:var(--panel);color:var(--ink);box-shadow:var(--shadow)}
+
+/* 왼쪽 길잡이 */
+.side{background:var(--side);border-right:1px solid var(--line);padding:12px 10px;display:flex;flex-direction:column;gap:2px;overflow:auto}
+.side h4{font-size:11px;font-weight:600;color:var(--mute);letter-spacing:.04em;margin:14px 8px 6px}
+.nav{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:8px;color:var(--ink2);cursor:pointer;font-size:13.5px;border:0;background:transparent;width:100%;text-align:left;font-weight:500}
+.nav:hover{background:var(--sunk)}.nav.on{background:var(--acc-soft);color:var(--acc-ink);font-weight:600}.nav small{margin-left:auto;font-size:11.5px;color:var(--mute);font-weight:400}
+.nav.sub{padding-left:30px;font-size:13px}.nav .ic{width:16px;text-align:center;opacity:.8}
+.queue{margin-top:auto;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--panel);font-size:12.5px}.queue b{display:block;font-size:12.5px}
+.meter{height:5px;background:var(--sunk);border-radius:3px;overflow:hidden;margin:7px 0 5px}.meter i{display:block;height:100%;background:var(--acc)}.meter.ok i{background:var(--ok)}
+
+/* 본문 */
+.main{overflow:auto;padding:22px 28px 60px}.view{display:none}.view.on{display:block}
+.pagehead{display:flex;align-items:flex-end;gap:14px;margin-bottom:18px}.pagehead h1{font-size:22px;font-weight:700;letter-spacing:-.01em}.pagehead p{color:var(--mute);font-size:13px;margin-top:3px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:22px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px 15px}.stat span{font-size:12px;color:var(--mute)}.stat b{display:block;font-size:22px;font-weight:700;margin-top:2px}.stat small{color:var(--mute);font-size:12px;font-weight:400;margin-left:5px}
+.sect{display:flex;align-items:center;gap:10px;margin:24px 0 10px}.sect h2{font-size:15px;font-weight:700}.sect small{color:var(--mute)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.ph{background:repeating-linear-gradient(135deg,var(--sunk),var(--sunk) 10px,var(--line) 10px,var(--line) 11px);border-radius:8px}
+.ph.c1{background:linear-gradient(160deg,#6b7c93,#aab6c4 55%,#59616d)}.ph.c2{background:linear-gradient(160deg,#c97a4b,#f0b98a 50%,#7a4a3a)}.ph.c3{background:linear-gradient(160deg,#4b8fc9,#a8d7f0 55%,#3a5f7a)}.ph.c4{background:linear-gradient(160deg,#7a6bb0,#c9bdf0 55%,#4a3f7a)}
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:999px;background:var(--sunk);color:var(--ink2);white-space:nowrap}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}.pill.warn{background:var(--warn-soft);color:var(--warn)}.pill.acc{background:var(--acc-soft);color:var(--acc-ink)}.pill.bad{background:var(--bad-soft);color:var(--bad)}
+
+/* 프로젝트 줄 (홈) */
+.proj{display:grid;grid-template-columns:230px minmax(0,1fr) 220px auto;gap:18px;align-items:center;padding:14px;margin-bottom:12px;cursor:pointer}
+.proj:hover{border-color:var(--line2)}.strip{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;height:92px}.strip .ph{border-radius:6px}
+.proj h3{font-size:16px;font-weight:700}.proj .meta{color:var(--mute);font-size:12.5px;margin:3px 0 8px}.tags{display:flex;gap:6px;flex-wrap:wrap}
+.prog small{display:flex;justify-content:space-between;color:var(--mute);font-size:12px}
+.work{padding:10px;cursor:pointer}.work .ph{height:132px}.work b{display:block;margin:9px 2px 2px;font-size:14px}.work .row{display:flex;align-items:center;gap:6px;margin:0 2px}.work .row small{color:var(--mute);font-size:12px}
+
+/* 프로젝트 화면 */
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:18px}.tabs button{border:0;background:transparent;border-bottom:2px solid transparent;border-radius:0;padding:9px 14px;color:var(--mute);font-weight:500}
+.tabs button.on{color:var(--acc-ink);border-bottom-color:var(--acc);font-weight:600}.tabs small{background:var(--sunk);border-radius:999px;padding:0 7px;font-size:11px;margin-left:4px;color:var(--mute)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
+table{width:100%;border-collapse:collapse}th{font-size:11.5px;font-weight:600;color:var(--mute);text-align:left;padding:9px 14px;border-bottom:1px solid var(--line);background:var(--sunk)}th:first-child{border-radius:12px 0 0 0}th:last-child{border-radius:0 12px 0 0}
+td{padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:middle}tr:last-child td{border-bottom:0}tbody tr:hover{background:var(--sunk);cursor:pointer}
+.epcell{display:flex;align-items:center;gap:12px}.epcell .ph{width:64px;height:44px;border-radius:6px;flex:none}.epno{font-size:11.5px;font-weight:700;color:var(--acc-ink);background:var(--acc-soft);border-radius:6px;padding:1px 7px;margin-right:6px}
+.mini{width:120px}.addrow{display:flex;align-items:center;gap:10px;padding:13px 14px;color:var(--acc-ink);font-weight:600;border-top:1px dashed var(--line2);cursor:pointer}
+.aside .card{padding:14px;margin-bottom:12px}.aside h3{font-size:13px;font-weight:700;margin-bottom:8px;display:flex;align-items:center}.aside h3 a{margin-left:auto;font-size:12px;font-weight:500;color:var(--acc-ink);text-decoration:none}
+.aside p{font-size:12.5px;color:var(--ink2);line-height:1.7}.who{display:flex;align-items:center;gap:9px;padding:5px 0;font-size:13px}.who .ph{width:34px;height:34px;border-radius:50%;flex:none}.who small{display:block;color:var(--mute);font-size:11.5px}
+.log{font-size:12.5px;display:flex;gap:8px;padding:5px 0;align-items:baseline}.log small{margin-left:auto;color:var(--mute);white-space:nowrap}
+
+/* 설정집 */
+.bible{display:grid;grid-template-columns:200px minmax(0,1fr) 300px;gap:18px;align-items:start}
+.toc{position:sticky;top:0;font-size:13px}.toc a{display:flex;gap:8px;align-items:center;padding:6px 9px;border-radius:7px;color:var(--ink2);text-decoration:none}.toc a.on{background:var(--acc-soft);color:var(--acc-ink);font-weight:600}
+.toc a::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none}.toc a.miss::before{background:transparent;border:1.5px solid var(--warn)}
+.editor{padding:0;overflow:hidden}.edbar{display:flex;align-items:center;gap:8px;padding:9px 14px;border-bottom:1px solid var(--line);background:var(--sunk);font-size:12.5px;color:var(--mute)}
+.doc{padding:22px 28px;min-height:520px;line-height:1.85;font-size:14.5px}.doc h2{font-size:16px;margin:22px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--line)}.doc h2:first-child{margin-top:0}.doc li{margin:3px 0}.doc ul{margin:0;padding-left:20px}
+.empty{border:1px dashed var(--line2);border-radius:9px;padding:12px 14px;color:var(--mute);font-size:13px;display:flex;align-items:center;gap:10px}
+.check{display:flex;align-items:center;gap:8px;font-size:13px;padding:4px 0}.check i{width:16px;height:16px;border-radius:50%;background:var(--ok-soft);color:var(--ok);font-style:normal;font-size:11px;display:grid;place-items:center;flex:none}.check.no i{background:var(--warn-soft);color:var(--warn)}
+
+/* 화 편집 */
+.steps{display:flex;gap:0;margin-bottom:16px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px;overflow:auto}
+.step{flex:1;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;font-size:13px;color:var(--mute);white-space:nowrap}.step i{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700;background:var(--sunk);flex:none}
+.step.done{color:var(--ink2)}.step.done i{background:var(--ok-soft);color:var(--ok)}.step.now{background:var(--acc-soft);color:var(--acc-ink);font-weight:600}.step.now i{background:var(--acc);color:#fff}
+.edit{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+.cuts{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}.cut{padding:7px;cursor:pointer;box-shadow:none}.cut .ph{height:118px}.cut b{display:block;font-size:12.5px;margin:7px 2px 0}.cut small{display:block;color:var(--mute);font-size:11.5px;margin:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cut.sel{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc-soft)}.cut.todo .ph{background:none;border:1px dashed var(--line2);display:grid;place-items:center;color:var(--mute);font-size:12px}
+.insp{padding:14px;position:sticky;top:0}.insp .ph{height:190px;margin-bottom:12px}.insp h3{font-size:14px;font-weight:700}.insp label{display:block;font-size:11.5px;font-weight:600;color:var(--mute);margin:12px 0 4px}
+.field{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;background:var(--sunk);line-height:1.6}.btnrow{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px}
+
+/* 오른쪽 도구 칸 */
+.dock{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.dockhead{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}.dockbody{display:none;flex-direction:column;min-height:0;flex:1}.dockbody.on{display:flex}
+.ctx{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line);align-items:center}.chip{font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--line2);color:var(--ink2);background:var(--panel)}.chip.on{background:var(--acc-soft);border-color:var(--acc);color:var(--acc-ink);font-weight:600}
+.refs{display:flex;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);align-items:center}.refs .ph{width:38px;height:38px;border-radius:9px}.refs div{font-size:11.5px;text-align:center;color:var(--ink2)}.refs .lock{outline:2px solid var(--ok);outline-offset:1px}
+.chat{flex:1;overflow:auto;padding:14px 12px;display:flex;flex-direction:column;gap:12px}.msg{max-width:88%;padding:9px 12px;border-radius:12px;font-size:13.5px;line-height:1.65}
+.msg.me{align-self:flex-end;background:var(--acc);color:#fff;border-bottom-right-radius:4px}.msg.ai{align-self:flex-start;background:var(--sunk);border-bottom-left-radius:4px}
+.prop{border:1px solid var(--acc);border-radius:12px;overflow:hidden;font-size:13px}.prop header{background:var(--acc-soft);color:var(--acc-ink);padding:8px 12px;font-weight:700;display:flex;align-items:center;gap:8px}
+.prop ol{margin:0;padding:10px 12px 10px 32px;color:var(--ink2);line-height:1.75;max-height:132px;overflow:auto}.prop footer{display:flex;gap:6px;padding:10px 12px;border-top:1px solid var(--line)}.prop footer button{flex:1}
+.task{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:9px 11px;font-size:12.5px}.task .meter{flex:1;margin:0}
+.composer{border-top:1px solid var(--line);padding:10px 12px}.composer .box{border:1px solid var(--line2);border-radius:12px;padding:9px 11px;background:var(--panel)}.composer textarea{width:100%;border:0;outline:0;resize:none;background:transparent;height:44px}
+.composer .row{display:flex;align-items:center;gap:6px}.quick{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.quick button{font-size:12px;padding:3px 9px;border-radius:999px;color:var(--ink2)}
+/* 연재 도우미 */
+.hsteps{padding:12px;overflow:auto;flex:1}.hstep{border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}.hstep>header{display:flex;align-items:center;gap:10px;padding:10px 12px;font-weight:600;font-size:13.5px}
+.hstep>header i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11.5px;font-weight:700;background:var(--sunk);color:var(--mute);flex:none}.hstep.done>header i{background:var(--ok-soft);color:var(--ok)}.hstep.now{border-color:var(--acc)}.hstep.now>header{background:var(--acc-soft);color:var(--acc-ink)}.hstep.now>header i{background:var(--acc);color:#fff}
+.hstep .in{padding:12px;border-top:1px solid var(--line);font-size:13px}.hstep .in p{color:var(--ink2);margin-bottom:9px;line-height:1.65}.sub3{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:10px}.sub3 span{font-size:11.5px;text-align:center;padding:5px 0;border-radius:7px;background:var(--sunk);color:var(--mute)}.sub3 .d{background:var(--ok-soft);color:var(--ok)}.sub3 .n{background:var(--acc);color:#fff;font-weight:600}
+.paste{border:1px dashed var(--line2);border-radius:9px;padding:11px;color:var(--mute);font-size:12.5px;min-height:62px;margin:8px 0}
+.note{font-size:12px;color:var(--mute);padding:9px 12px;border-bottom:1px solid var(--line);line-height:1.6}
+@media(max-width:1280px){.app{grid-template-columns:64px minmax(0,1fr) 360px}.side .nav{justify-content:center;font-size:0;padding:9px}.side .nav .ic{font-size:15px}.side h4,.queue,.brand span{display:none}.brand{width:48px}.bible{grid-template-columns:minmax(0,1fr) 280px}.toc{display:none}.proj{grid-template-columns:180px minmax(0,1fr) auto}.proj .prog{display:none}}
+</style></head>
+<body>
+<div class="app" id="app">
+ <header class="topbar">
+  <div class="brand"><i></i><span>만화 작업실</span></div>
+  <nav class="crumb" id="crumb"></nav>
+  <span class="sp"></span>
+  <div class="health"><span class="dotchip">그림 엔진</span><span class="dotchip">검수 AI</span></div>
+  <button class="ghost sm">⏸ 전부 잠깐 멈춤</button>
+  <div class="seg" id="themeSeg"><button data-theme="light" class="on">밝게</button><button data-theme="dark">어둡게</button></div>
+  <button class="sm" id="dockBtn">도구 칸 접기</button>
+ </header>
+
+ <aside class="side">
+  <button class="nav on" data-view="home"><span class="ic">⌂</span>홈</button>
+  <h4>연재 프로젝트</h4>
+  <button class="nav" data-view="project"><span class="ic">▤</span>붉은 용 토벌기<small>1화</small></button>
+  <button class="nav sub" data-view="bible">설정집</button>
+  <button class="nav sub" data-view="episode">1화 · 재의 평원에서의…</button>
+  <button class="nav"><span class="ic">▤</span>단혼세가<small>0화</small></button>
+  <h4>단독 작품</h4>
+  <button class="nav"><span class="ic">▢</span>붉은 용의 둥지</button>
+  <button class="nav"><span class="ic">▢</span>옥상의 비밀</button>
+  <button class="nav" style="color:var(--acc-ink)"><span class="ic">＋</span>새 연재 프로젝트</button>
+  <div class="queue"><b>작업 줄 · 1건 진행 중</b><div class="meter"><i style="width:62%"></i></div><span class="mute">1화 9~14번 컷 생성 · 약 2분 남음</span><div style="margin-top:8px"><button class="sm">작업 줄 열기</button></div></div>
+ </aside>
+
+ <main class="main">
+  <!-- 홈 -->
+  <section class="view on" id="v-home">
+   <div class="pagehead"><div><h1>홈</h1><p>연재 프로젝트와 작품을 한눈에 봅니다.</p></div><span class="sp"></span><button>＋ 새 작품</button><button class="pri">＋ 새 연재 프로젝트</button></div>
+   <div class="stats">
+    <div class="stat"><span>연재 프로젝트</span><b>2</b></div>
+    <div class="stat"><span>만든 화</span><b>1<small>콘티 8컷</small></b></div>
+    <div class="stat"><span>그린 컷</span><b>8<small>/ 8컷</small></b></div>
+    <div class="stat"><span>작업 줄</span><b>1<small>진행 중</small></b></div>
+   </div>
+   <div class="sect"><h2>연재 프로젝트</h2><small>2개</small></div>
+   <div class="card proj" data-view="project">
+    <div class="strip"><div class="ph c1"></div><div class="ph c2"></div><div class="ph c4"></div></div>
+    <div><h3>붉은 용 토벌기</h3><div class="meta">하이 판타지 · 세로 웹툰 · 마지막 작업 11월 11일</div><div class="tags"><span class="pill ok">설정집 있음</span><span class="pill">인물 2명</span><span class="pill acc">1화 그림 완료</span></div></div>
+    <div class="prog"><small><span>그림 진행</span><span>8 / 8컷</span></small><div class="meter ok"><i style="width:100%"></i></div><small><span>1화</span><span>다음: 2화 만들기</span></small></div>
+    <button>열기</button>
+   </div>
+   <div class="card proj">
+    <div class="strip"><div class="ph"></div><div class="ph"></div><div class="ph"></div></div>
+    <div><h3>단혼세가</h3><div class="meta">아직 화가 없습니다 · 11월 11일 만듦</div><div class="tags"><span class="pill warn">설정집 없음</span><span class="pill">인물 0명</span></div></div>
+    <div class="prog"><small><span>다음 할 일</span></small><div style="font-size:13px;margin-top:4px">비서와 설정집 만들기</div></div>
+    <button class="pri">설정집 시작</button>
+   </div>
+   <div class="sect"><h2>단독 작품</h2><small>프로젝트에 속하지 않은 작품 2개</small></div>
+   <div class="grid">
+    <div class="card work"><div class="ph c2"></div><b>붉은 용의 둥지</b><div class="row"><span class="pill ok">완성 · 4쪽</span><span class="sp"></span><small>11월 11일</small></div></div>
+    <div class="card work"><div class="ph c3"></div><b>옥상의 비밀</b><div class="row"><span class="pill ok">완성 · 4쪽</span><span class="sp"></span><small>11월 11일</small></div></div>
+   </div>
+  </section>
+
+  <!-- 프로젝트 · 회차 -->
+  <section class="view" id="v-project">
+   <div class="pagehead"><div><h1>붉은 용 토벌기</h1><p>하이 판타지 · 세로 웹툰 · 1화 · 인물 2명</p></div><span class="sp"></span><button class="ghost">이름 바꾸기</button><button class="ghost" style="color:var(--bad)">삭제…</button><button class="pri">＋ 2화 만들기</button></div>
+   <div class="tabs"><button class="on">회차<small>1</small></button><button data-view="bible">설정집</button><button>인물<small>2</small></button><button>작업 기록</button></div>
+   <div class="two">
+    <div class="card">
+     <table><thead><tr><th>화</th><th>상태</th><th>콘티</th><th>그림</th><th>마지막 작업</th><th></th></tr></thead><tbody>
+      <tr data-view="episode"><td><div class="epcell"><div class="ph c1"></div><div><span class="epno">1화</span><b>재의 평원에서의 첫 호흡</b><div class="mute" style="font-size:12px">불꽃 늑대 무리와 첫 호흡을 맞춘다</div></div></div></td><td><span class="pill ok">그림 완료</span></td><td>8컷</td><td><div class="mini"><div class="meter ok"><i style="width:100%"></i></div><span class="mute" style="font-size:12px">8 / 8</span></div></td><td class="mute">11월 11일</td><td><button class="sm">열기</button></td></tr>
+     </tbody></table>
+     <div class="addrow">＋ 2화 만들기 <span class="mute" style="font-weight:400">— 비서가 1화 요약과 설정집을 읽고 이어 씁니다</span></div>
+    </div>
+    <div class="aside">
+     <div class="card"><h3>설정집 <a href="#" data-view="bible">열기</a></h3><p>화산 활동이 활발한 ‘화산 대륙’. 용이 신으로 추앙받거나 공포의 대상으로 군림하는 시대. 모든 마법은 대지의 ‘열기’를 매개로…</p><div style="margin-top:9px;display:flex;gap:6px;flex-wrap:wrap"><span class="pill ok">세계관</span><span class="pill ok">인물</span><span class="pill ok">큰 줄거리</span><span class="pill warn">화별 계획 없음</span></div></div>
+     <div class="card"><h3>인물 <a href="#">전체 보기</a></h3><div class="who"><div class="ph c4"></div><div>카엘<small>과묵한 베테랑 기사 · 기준 그림 미고정</small></div></div><div class="who"><div class="ph c2"></div><div>셀린<small>백발의 마법사 · 기준 그림 미고정</small></div></div></div>
+     <div class="card"><h3>최근 작업</h3><div class="log"><span class="pill ok">완료</span>1화 전체 만들기<small>11-11 03:16</small></div><div class="log"><span class="pill ok">완료</span>글콘티 검사<small>11-11 03:09</small></div></div>
+    </div>
+   </div>
+  </section>
+
+  <!-- 프로젝트 · 설정집 -->
+  <section class="view" id="v-bible">
+   <div class="pagehead"><div><h1>붉은 용 토벌기</h1><p>하이 판타지 · 세로 웹툰 · 1화 · 인물 2명</p></div><span class="sp"></span><button class="ghost">이름 바꾸기</button><button class="ghost" style="color:var(--bad)">삭제…</button></div>
+   <div class="tabs"><button data-view="project">회차<small>1</small></button><button class="on">설정집</button><button>인물<small>2</small></button><button>작업 기록</button></div>
+   <div class="bible">
+    <nav class="toc"><a class="on" href="#">장르·분위기·독자</a><a href="#">세계관</a><a href="#">주요 장소</a><a href="#">핵심 갈등과 큰 줄거리</a><a href="#">등장인물 구상</a><a class="miss" href="#">화별 계획</a><a href="#">지킬 규칙</a></nav>
+    <div class="card editor">
+     <div class="edbar"><span>1,841자 · 11월 11일 저장</span><span class="sp"></span><div class="seg"><button class="on">읽기</button><button>고치기</button></div><button class="sm pri">저장</button></div>
+     <div class="doc">
+      <h2>장르·분위기·독자</h2><ul><li><b>장르</b> 하이 판타지, 액션, 모험 (레이드 판타지)</li><li><b>분위기</b> 진중하고 웅장한 분위기, 실감 나는 타격감의 전투 연출</li><li><b>독자</b> 전연령. 판타지 세계관과 성장을 즐기는 독자층</li></ul>
+      <h2>세계관</h2><ul><li><b>시대와 장소</b> 화산 활동이 활발한 ‘화산 대륙’. 거대한 용들이 신으로 추앙받거나 공포의 대상으로 군림하는 시대</li><li><b>사회 구조</b> 지열을 에너지원으로 쓰는 문명. 마법 방벽과 석조 건축으로 도시를 건설</li><li><b>마법 규칙</b> 모든 마법은 대지의 ‘열기’를 매개로 발현</li></ul>
+      <h2>주요 장소</h2><ul><li><b>잿빛 성채</b> 화산의 열기를 견디려 층층이 쌓아 올린 석조 도시이자 모험가들의 출발지</li></ul>
+      <h2>화별 계획</h2><div class="empty"><span>아직 비어 있습니다. 2화부터의 흐름을 정해 두면 다음 화를 만들 때 그대로 따릅니다.</span><span class="sp"></span><button class="sm">비서에게 맡기기</button></div>
+     </div>
+    </div>
+    <div class="aside">
+     <div class="card"><h3>비서와 다듬기</h3><p>비어 있거나 약한 항목부터 하나씩 묻고, 정리한 내용을 설정집에 저장합니다.</p><button class="pri" style="width:100%;margin-top:10px">대화 시작</button></div>
+     <div class="card"><h3>채워진 항목</h3><div class="check"><i>✓</i>장르·분위기·독자</div><div class="check"><i>✓</i>세계관</div><div class="check"><i>✓</i>주요 장소</div><div class="check"><i>✓</i>핵심 갈등과 큰 줄거리</div><div class="check"><i>✓</i>등장인물 구상</div><div class="check no"><i>!</i>화별 계획</div><div class="check"><i>✓</i>지킬 규칙</div></div>
+     <div class="card"><h3>이 설정집을 읽는 곳</h3><p>비서가 콘티를 쓸 때, 컷을 이어 붙일 때, 다음 화를 만들 때마다 함께 읽습니다. 연재 도우미의 요청 글에도 들어갑니다.</p></div>
+    </div>
+   </div>
+  </section>
+
+  <!-- 화 편집 -->
+  <section class="view" id="v-episode">
+   <div class="pagehead"><div><h1><span class="epno" style="font-size:13px;vertical-align:3px">1화</span>재의 평원에서의 첫 호흡</h1><p>세로 웹툰 · 콘티 8컷 · 그림 8컷</p></div><span class="sp"></span><div class="seg"><button class="on">컷별로</button><button>전체 만화</button></div><button>PDF</button><button>더 보기 ▾</button><button class="pri">이어서 만들기</button></div>
+   <div class="steps"><div class="step done"><i>✓</i>콘티</div><div class="step done"><i>✓</i>그림</div><div class="step done"><i>✓</i>이야기 검토</div><div class="step now"><i>4</i>말풍선</div><div class="step"><i>5</i>최종 검토</div><div class="step"><i>6</i>내보내기</div></div>
+   <div class="edit">
+    <div>
+     <div class="sect" style="margin-top:0"><h2>컷</h2><small>8컷 · 컷을 누르면 오른쪽에 자세한 내용과 고치기 버튼이 나옵니다</small><span class="sp"></span><button class="sm">＋ 컷 이어 쓰기</button></div>
+     <div class="cuts">
+      <div class="card cut"><div class="ph c1"></div><b>1 · 넓게</b><small>재의 평원 전경</small></div>
+      <div class="card cut sel"><div class="ph c4"></div><b>2 · 카엘 + 셀린</b><small>“계속 가자.”</small></div>
+      <div class="card cut"><div class="ph c2"></div><b>3 · 카엘 + 셀린</b><small>“앗! 저기 봐!”</small></div>
+      <div class="card cut"><div class="ph c3"></div><b>4 · 카엘</b><small>“막아내겠다.”</small></div>
+      <div class="card cut"><div class="ph c4"></div><b>5 · 카엘</b><small>이를 악무는 얼굴</small></div>
+      <div class="card cut"><div class="ph c2"></div><b>6 · 셀린</b><small>마력을 모으는 손</small></div>
+      <div class="card cut"><div class="ph c1"></div><b>7 · 카엘 + 셀린</b><small>화염 마법 폭발</small></div>
+      <div class="card cut todo"><div class="ph">아직 없음</div><b>9 · 셀린</b><small>그리기 대기</small></div>
+     </div>
+    </div>
+    <div class="card insp">
+     <div class="ph c4"></div>
+     <div style="display:flex;align-items:center;gap:8px"><h3>2번 컷</h3><span class="pill">전신 · 두 명</span><span class="sp"></span><button class="sm ghost">크게 보기</button></div>
+     <label>장면</label><div class="field">카엘과 셀린이 재가 날리는 평원을 나란히 걷는다. 카엘은 결연한 표정, 셀린은 주위를 살핀다.</div>
+     <label>대사</label><div class="field">카엘 · “계속 가자.”</div>
+     <div class="btnrow"><button class="pri">말로 수정하기</button><button>대사 고치기</button><button>다시 그리기</button><button>후보 3장</button><button>태그·문장 고치기</button><button class="danger">그림 삭제…</button></div>
+    </div>
+   </div>
+  </section>
+ </main>
+
+ <!-- 오른쪽 도구 칸: 비서 / 연재 도우미 -->
+ <aside class="dock">
+  <div class="dockhead"><div class="seg" id="dockSeg"><button class="on" data-dock="sa">✦ 비서</button><button data-dock="sh">연재 도우미</button></div><span class="sp"></span><button class="ghost sm">＋ 새 대화</button><button class="ghost sm">⋯</button></div>
+
+  <div class="dockbody on" id="d-sa">
+   <div class="ctx"><span class="pill acc">붉은 용 토벌기 · 1화</span><span class="mute" style="font-size:12px">볼 컷</span><span class="chip">1</span><span class="chip on">2</span><span class="chip">3</span><span class="chip">4</span><span class="chip">…</span><span class="sp"></span><label style="font-size:12px;color:var(--ink2)"><input type="checkbox" checked> 그림도 보기</label></div>
+   <div class="refs"><div><div class="ph c4 lock"></div>카엘</div><div><div class="ph c2"></div>셀린</div><span class="sp"></span><span class="pill ok">1명 고정</span><button class="sm">인물 기준 그림</button></div>
+   <div class="chat">
+    <div class="msg me">20컷 더 이어줘. 늑대 무리를 물리친 뒤 용의 둥지로 향하는 내용으로.</div>
+    <div class="msg ai">1화 뒤에 이어지는 12컷을 썼습니다. 전투 직후의 숨 고르기에서 시작해, 멀리 붉게 타오르는 둥지를 발견하는 장면으로 끝납니다.</div>
+    <div class="prop"><header>준비된 작업 · 9~20번 컷 추가<span class="sp"></span><span class="pill acc">12컷</span></header>
+     <ol start="9"><li>재가 가라앉은 평원, 거친 숨을 고르는 두 사람</li><li>카엘이 금 간 방패를 내려다본다</li><li>셀린이 손바닥의 화상을 감춘다</li><li>멀리 붉게 빛나는 화산 능선</li><li>“저기가… 둥지야.”</li></ol>
+     <footer><button>고쳐 달라고 하기</button><button class="pri">이 내용으로 진행</button></footer></div>
+    <div class="task"><span class="pill warn">생성 중</span>9~14번 컷<div class="meter"><i style="width:62%"></i></div><span class="mute">2분</span></div>
+   </div>
+   <div class="composer"><div class="quick"><button>나머지 컷 그려 줘</button><button>2화 만들어줘</button><button>2번 컷 표정 바꿔줘</button></div>
+    <div class="box"><textarea placeholder="비서에게 요청하기 — 예: 30컷 분량으로 1화를 만들어줘"></textarea><div class="row"><button class="ghost sm">＋ 이미지</button><span class="mute" style="font-size:11.5px">최대 3장</span><span class="sp"></span><button class="pri sm">보내기</button></div></div></div>
+  </div>
+
+  <div class="dockbody" id="d-sh">
+   <div class="ctx"><span class="pill acc">붉은 용 토벌기</span><span class="sp"></span><div class="seg"><button class="on">외부 AI에 맡기기</button><button>로컬 AI로 직접</button></div></div>
+   <div class="note">각 단계의 요청 글을 ChatGPT·Gemini·Claude 같은 AI 채팅에 보내고, 받은 답을 붙여 넣습니다.</div>
+   <div class="hsteps">
+    <div class="hstep done"><header><i>✓</i>작품 설정집<span class="sp"></span><span class="pill ok">저장됨</span></header></div>
+    <div class="hstep done"><header><i>✓</i>인물 설정<span class="sp"></span><span class="pill ok">2명</span></header></div>
+    <div class="hstep now"><header><i>3</i>2화 만들기<span class="sp"></span><span class="pill acc">글콘티 단계</span></header>
+     <div class="in"><div class="sub3"><span class="d">줄거리</span><span class="n">글콘티</span><span>그리기</span><span>요약</span></div>
+      <p>① 요청 글을 복사해 AI 채팅에 보냅니다. 첨부 파일: AI_글콘티_만들기.md</p>
+      <div style="display:flex;gap:6px"><button class="sm">요청 글 복사</button><button class="sm">첨부 파일 받기</button></div>
+      <p style="margin-top:12px">② 받은 답 전체를 붙여 넣으면 바로 검사합니다.</p>
+      <div class="paste">AI의 답을 여기에 붙여 넣기</div>
+      <div style="display:flex;gap:6px"><button class="pri sm">검사하고 저장</button><span class="sp"></span><span class="pill">세로 웹툰</span></div></div></div>
+    <div class="hstep"><header><i>4</i>그리기 시작<span class="sp"></span><span class="mute" style="font-size:12px;font-weight:400">글콘티 통과 후</span></header></div>
+    <div class="hstep"><header><i>5</i>회차 요약<span class="sp"></span><span class="mute" style="font-size:12px;font-weight:400">다음 화가 참고</span></header></div>
+   </div>
+  </div>
+ </aside>
+</div>
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const CR={home:"<b>홈</b>",project:"<a href='#'>홈</a>›<b>붉은 용 토벌기</b>",bible:"<a href='#'>홈</a>›<a href='#'>붉은 용 토벌기</a>›<b>설정집</b>",episode:"<a href='#'>홈</a>›<a href='#'>붉은 용 토벌기</a>›<b>1화</b>"};
+function show(v){$$(".view").forEach(x=>x.classList.toggle("on",x.id==="v-"+v));$$(".side .nav").forEach(x=>x.classList.toggle("on",x.dataset.view===v));$("#crumb").innerHTML=CR[v];$(".main").scrollTop=0}
+document.addEventListener("click",e=>{const t=e.target.closest("[data-view]");if(t){e.preventDefault();show(t.dataset.view);return}
+ const th=e.target.closest("[data-theme]");if(th){document.documentElement.dataset.theme=th.dataset.theme;$$("#themeSeg button").forEach(b=>b.classList.toggle("on",b===th));return}
+ const d=e.target.closest("[data-dock]");if(d){$$("#dockSeg button").forEach(b=>b.classList.toggle("on",b===d));$$(".dockbody").forEach(b=>b.classList.toggle("on",b.id==="d-"+d.dataset.dock));return}
+ if(e.target.id==="dockBtn"){const off=$("#app").classList.toggle("nodock");e.target.textContent=off?"도구 칸 열기":"도구 칸 접기"}});
+show("home");
+</script>
+</body></html>

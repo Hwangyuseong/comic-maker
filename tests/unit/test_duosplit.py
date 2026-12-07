@@ -131,7 +131,9 @@ def test_region_text():
     (ra, ka), (rb, gb) = cut["_roles"]
     ta = D.region_text(A, W, conti, cut, ka, ra, "someartist", look=True)
     tb = D.region_text(A, W, conti, cut, gb, rb, "", look=False)
-    assert ta.startswith("masterpiece, best quality, score_7, safe, @someartist, flat color, 1girl")
+    assert ta.startswith("masterpiece, best quality, score_7, @someartist, flat color, 1girl")
+    ta_safe = D.region_text(A, W, {"rating": "safe", "anima_tags": "flat color"}, cut, ka, ra, "someartist", look=True)
+    assert ta_safe.startswith("masterpiece, best quality, score_7, safe, @someartist, flat color, 1girl")
     assert "testknight" in ta and "holding hands" in ta and "grin, standing" in ta and "1boy" not in ta
     assert ta.count("looking at another") == 1 and "duo" not in ta.split(". ")[0].split(", ")
     assert ta.endswith("silver armor and a blue cape.") and ".." not in ta
@@ -150,8 +152,11 @@ def test_duo_graph_is_safe_and_takes_controls():
     g = D.duo_graph(T, p, "base text", "text a", "text b", "worst quality", "ma.png", "mb.png", 1344, 768, 504, RL.SAMPLER, RL.SCHED)
     assert g["49"]["inputs"]["base_only_steps"] == 12 and g["49"]["inputs"]["steps"] == 25 and g["49"]["inputs"]["seed"] == 504
     assert g["47"]["inputs"] == {"regional_prompts1": ["46", 0], "regional_prompts2": ["54", 0]}
-    nk.safe_graph(g)
+    nk.safe_graph(g, rating="safe")
     assert g["6"]["inputs"]["text"].startswith(nk.SAFE_NEG)                   # 부정어 노드로 알아봄
+    g2 = D.duo_graph(T, p, "base text", "text a", "text b", "worst quality", "ma.png", "mb.png", 1344, 768, 504, RL.SAMPLER, RL.SCHED)
+    nk.safe_graph(g2, rating="free")
+    assert g2["6"]["inputs"]["text"] == "worst quality"
     assert g["5"]["inputs"]["text"] == "base text" and g["7"]["inputs"]["text"] == "text a"
     ctl = {"lllite": "x.safetensors", "lllite_strength": 0.45, "lllite_end": 0.45, "_control_up": "d.png"}
     g = RL.apply_control(g, ctl)

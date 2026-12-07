@@ -95,6 +95,19 @@ class State:
         self.lock = threading.Lock()
 
 
+def _mock_models():
+    names = ["gemma4:e4b-it-qat"]
+    try:
+        import yaml
+        cfg = yaml.safe_load(open(os.path.join(KIT, "presets.yaml"), encoding="utf-8")) or {}
+        m = str((cfg.get("qa") or {}).get("model") or "").strip()
+        if m and m not in names:
+            names.append(m)
+    except Exception:
+        pass
+    return [{"name": n, "size": 6100000000} for n in names]
+
+
 def make_handler(S):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -110,7 +123,7 @@ def make_handler(S):
 
         def do_GET(self):
             if self.path.startswith("/api/tags"):
-                return self._send(200, {"models": [{"name": "gemma4:e4b-it-qat", "size": 6100000000}]})
+                return self._send(200, {"models": _mock_models()})
             if self.path.startswith("/api/ps"):
                 return self._send(200, {"models": []})
             if self.path.startswith("/mock/log"):

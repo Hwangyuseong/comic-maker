@@ -613,6 +613,8 @@ def step_make_anima(nk, kit, W, args, conti, rec):
                 duo_lora.append(int(c["id"]))
     notes, rc = [], 0
     duo_nolora = [int(c["id"]) for c in conti["cuts"] if int(c["id"]) not in duo_lora and nk_duosplit.is_duo(c)]
+    import nk_studio_charref                            # 두 사람 모두 기준 그림이 고정된 컷 = 참조를 쓰는 한 번에 그리기 길로
+    duo_nolora = [i for i in duo_nolora if i not in nk_studio_charref.locked_cuts(conti)]
     if duo_nolora:
         on, why = _duosplit_on(nk, kit, W, args.ep, conti)
         if not on:                                      # 끔 -> 혼자 컷과 같은 길(animamake)로 한 번에

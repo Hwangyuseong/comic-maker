@@ -122,11 +122,20 @@ def build_doll(kp, conf, body, W, H, s, name="a", lean_sign=1.0, face_hint=None,
     d.rot["pelvis"] = R
     d.fk()
     b = d.b
+    # 그림에서 안 보인 팔다리(물·이불·책상·다른 물건에 가려짐)는 인형에도 그리지 않음 (render.doll_parts 가 뺌).
+    # 예전엔 곧게 뻗은 다리를 지어내서, 탕에 잠긴 사람이 깊이 그림에서 다리를 드러내고 물 밖에 앉게 됐음
+    d.hidden = set()
     for side, (sh, el, wr, hp, kn, an) in (("l", (LSH, LEL, LWR, LHIP, LKN, LAN)), ("r", (RSH, REL, RWR, RHIP, RKN, RAN))):
         if not _limb(d, side, kp, conf, W, H, s, hp, kn, an, b["thigh"], b["shin"], face, -face, "leg"):
             d.solve_limb(side + "_leg", d.pos[side + "_hip"] + R @ np.array([0, -(b["thigh"] + b["shin"]) * 0.98, 0]), d.facing())
+            d.hidden.add(side + "_leg")
+        elif not _ok(conf, an):
+            d.hidden.add(side + "_shin")
         if not _limb(d, side, kp, conf, W, H, s, sh, el, wr, b["upper_arm"], b["forearm"], face, face, "arm"):
             d.solve_limb(side + "_arm", d.pos[side + "_shoulder"] + R @ np.array([0, -(b["upper_arm"] + b["forearm"]) * 0.95, 0]), -d.facing())
+            d.hidden.add(side + "_arm")
+        elif not _ok(conf, wr):
+            d.hidden.add(side + "_farm")
     if _ok(conf, NOSE) and _ok(conf, LSH, RSH):                 # 고개: 코가 어깨 가운데에서 옆으로 간 만큼 돌림 (어림)
         S2 = to_world((kp[LSH] + kp[RSH]) / 2, W, H, s)
         off = float(np.dot(to_world(kp[NOSE], W, H, s) - S2, R[:2, 0])) / max(b["shoulder_w"], 1e-6)

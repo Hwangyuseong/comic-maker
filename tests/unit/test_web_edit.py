@@ -255,3 +255,15 @@ def test_page_has_edit_buttons():
     for s in ("대사 고치기", "저장만", "저장하고 말풍선 다시", "태그·문장 고치기", "/api/lines", "실제로 쓴 글", "data-sen=", "data-show="):
         assert s in page
     assert ">태그 고치기</button>" not in page
+
+
+def test_episode_reads_strip_format_cuts(app):
+    """세로 웹툰(format: strip) 콘티는 pages 없이 맨 위 cuts 에 컷이 있음 — 작업실·비서가 컷 0개로 보면 안 됨"""
+    d = app.ep_dir("e1")
+    with open(os.path.join(d, "conti.yaml"), "w", encoding="utf-8") as f:
+        f.write("title: 세로\nformat: strip\ncuts:\n- id: 1\n  scene: solo, a boy bows.\n  text:\n  - {type: speech, text: 안녕}\n")
+    os.makedirs(os.path.join(d, "cuts"), exist_ok=True)
+    open(os.path.join(d, "cuts", "cut01.png"), "wb").write(b"png")
+    cuts = app.episode("e1")["cuts"]
+    assert [(c["id"], c["page"], c["lines"]) for c in cuts] == [(1, 1, ["안녕"])]
+    assert cuts[0]["img"].endswith("cuts/cut01.png")

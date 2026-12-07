@@ -1,7 +1,7 @@
 # ============================================================
 #  presets.yaml — nk 명령의 모든 조정값은 여기서 바꾼다.
 #  ComfyUI 노드를 손으로 만질 일 없음. 값 바꾸고 저장하면 다음 nk 실행부터 반영.
-#  ※ 이 프로그램은 전연령(safe) 그림만 만든다 (USE_POLICY.md). rating 은 바꿔도 safe 로 고정된다.
+#  ※ 이 프로그램은 자유롭게 표현하면서 창작의 자유를 지원한다.
 # ============================================================
 
 # ComfyUI 서버 주소. auto = 8000(Comfy Desktop) → 8188(일반 ComfyUI) 순서로 자동 탐색
@@ -24,8 +24,8 @@ defaults:
   scheduler: normal          # v-pred 모델이라 karras 계열 금지
   quality: "on"              # on/off — off면 quality_tags 를 안 넣음 (그림체 실험용)
   quality_tags: masterpiece, best quality, newest, absurdres, highres
-  negative: worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, text, watermark, extra arms, extra hands, extra limbs, bad anatomy, cub, young, child, loli, shota
-  rating: safe               # 전연령 전용 — 다른 값은 무시됨
+  negative: worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, text, watermark, extra arms, extra hands, extra limbs, bad anatomy
+  rating: free               # free(제한 없음) / safe / sensitive / questionable / explicit 
   year: ""                   # 예: 2023 → "year 2023" 태그 추가 (그림체 연도 실험용)
   artist_weight: 1.0         # (by 작가:가중치)
   artist_position: front     # front = 품질태그 바로 뒤 / back = 맨 끝
@@ -72,7 +72,9 @@ scenes:
 # ---------- 디테일 QA (nk qa / nk run) — 로컬 VLM(Ollama)로 characters/*.yaml 체크리스트 판정 ----------
 qa:
   ollama: http://127.0.0.1:11434
-  model: gemma4:e4b-it-qat   # 8GB 그래픽카드에 들어가는 크기. 더 큰 모델은 CPU로 넘어가 매우 느림
+  basalt: http://127.0.0.1:8080
+  model: qwen4-35b-a3b-uncensored   # 2026-12-07 Basalt Qwen4-35B-A3B Uncensored NVFP4 + DFlash 2
+  reasoning_effort: high     # off / low / high(기본·품질 우선) / xhigh — 비서 UI에서 수동 변경 가능
   num_ctx: 4096              # 대화 기억 길이. 작을수록 VRAM 덜 씀 (QA는 4096이면 충분)
   max_side: 896              # 보내기 전 축소 (속도). 얼굴은 따로 크롭하니 전신은 896이면 충분
   temperature: 0

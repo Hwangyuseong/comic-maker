@@ -1,0 +1,45 @@
+{
+  "tests": {
+    "passed": 492,
+    "skipped": 2
+  },
+  "model": "assistant-hauhaucs-12b",
+  "image_model": "anima-base-v1.0.safetensors",
+  "example_project": "p_9a6115395958",
+  "runs": [
+    {
+      "kind": "sample",
+      "status": "done",
+      "episode_folder": "asr_1965898a3a46"
+    },
+    {
+      "kind": "remaining",
+      "status": "done",
+      "episode_folder": "asr_eb8272299d14"
+    },
+    {
+      "kind": "export",
+      "status": "done",
+      "episode_folder": "asr_4fe4fe63fe55"
+    }
+  ],
+  "browser_verified": [
+    "create",
+    "chat",
+    "proposal_review",
+    "apply",
+    "edit_dialogue",
+    "approve",
+    "sample",
+    "adopt",
+    "remaining",
+    "export",
+    "restart_restore",
+    "zip_download"
+  ],
+  "limitations": [
+    "full-body instruction not fully reflected in sample cut 2",
+    "two-character GPU flow not tested in this assistant session",
+    "precise inpainting not exposed"
+  ]
+}

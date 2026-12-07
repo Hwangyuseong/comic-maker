@@ -55,7 +55,7 @@ def _anima_graph(W, s, text, seed, prefix):
     g["602"] = {"class_type": "VAELoader", "inputs": {"vae_name": A["vae"]}}
     g["603"] = {"class_type": "ModelSamplingAuraFlow", "inputs": {"model": ["600", 0], "shift": A["shift"]}}
     g["604"] = {"class_type": "CLIPTextEncode", "inputs": {"text": text, "clip": ["601", 0]}}
-    g["605"] = {"class_type": "CLIPTextEncode", "inputs": {"text": W.ANIMA_NEG, "clip": ["601", 0]}}
+    g["605"] = {"class_type": "CLIPTextEncode", "inputs": {"text": W.anima_neg(s.get("rating")), "clip": ["601", 0]}}
     g["606"] = {"class_type": "EmptySD3LatentImage", "inputs": {"width": W_, "height": H_, "batch_size": 1}}
     g["607"] = {"class_type": "KSampler", "inputs": {"seed": int(seed), "steps": A["steps"], "cfg": 1.0,
                                                      "sampler_name": A["sampler"], "scheduler": A["scheduler"], "denoise": 1.0,

@@ -3,6 +3,9 @@ REM nk command wrapper. usage (PowerShell):  .\nk.bat gen --preset mystyle --n 5
 REM Python: NK_PYTHON (path to python.exe) if set. Otherwise "python" on PATH if it has the nk packages (requirements.txt),
 REM then the kohya_ss venv (C:\kohya_ss\venv), then plain "python".
 set "PY=%NK_PYTHON%"
+REM this kit's own .venv first (the system python can miss packages -> some features silently off)
+if "%PY%"=="" if exist "%~dp0.venv\Scripts\python.exe" set "PY=%~dp0.venv\Scripts\python.exe"
+if "%PY%"=="%~dp0.venv\Scripts\python.exe" set "PYTHONUTF8=1"
 if "%PY%"=="" (
   python -c "import numpy, cv2, PIL" >nul 2>&1 && set "PY=python"
 )

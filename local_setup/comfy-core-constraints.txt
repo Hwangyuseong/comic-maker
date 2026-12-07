@@ -1,0 +1,8 @@
+torch==2.11.0+cu130
+torchvision==0.26.0+cu130
+numpy==2.5.2
+scipy==1.18.1
+transformers==5.16.1
+pillow==12.3.0
+huggingface-hub==1.33.0
+safetensors==0.8.0

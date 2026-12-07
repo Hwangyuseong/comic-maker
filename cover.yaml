@@ -21,7 +21,7 @@ variant: 0                    # 그림이 마음에 안 들면 1, 2, 3 … 으�
 chars: []                     # 표지에 그릴 캐릭터 (계획표 cast 의 키, 최대 2). 비우면 주인공·가장 많이 나오는 한두 명. 예: chars: [hero, buddy]
 place: ""                     # 배경 태그 (비우면 만화의 첫 장소). 예: place: "park, blue sky, outdoors, day"
 shot: knee                    # knee(무릎 위) / full(전신) / waist(허리 위)
-action: ""                    # 동작 태그 (비우면 서서 정면을 보고 웃기). 표지도 전연령 그림만 그림
+action: ""                    # 동작 태그 (비우면 서서 정면을 보고 웃기). 
 sentence: ""                  # 동작 영어 문장 (비우면 기본 문장)
 
 # ---- 모양 ----

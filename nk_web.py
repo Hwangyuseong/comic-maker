@@ -79,6 +79,13 @@ def _is_flow(p):
     return _FLOW_OK[k]
 
 
+def _conti_pages(conti):
+    """페이지 만화는 pages, 세로 웹툰(strip)은 맨 위 cuts 에 컷이 있음 — 둘 다 같은 모양으로 읽기"""
+    if conti.get("pages"):
+        return conti["pages"]
+    return [{"cuts": conti["cuts"]}] if isinstance(conti.get("cuts"), list) else []
+
+
 class App:
     def __init__(self, nk, kit):
         self.nk, self.kit = nk, kit
@@ -100,6 +107,8 @@ class App:
         self.priv = PrivateWorker(self)
         self.labels = Labels(self)
         self.ab = ABSets(self)
+        from nk_assistant import Assistant
+        self.assistant = Assistant(self)
         self.pauser = Pauser(self)                  # ⏸ 전부 잠깐 멈춤 / ▶ 다시 시작
 
     def _load_folders(self):
@@ -540,7 +549,7 @@ class App:
         total = drawn = None
         if os.path.exists(cp):
             conti = self.nk.load_yaml(cp)
-            ids = [int(c.get("id", 0)) for pg in conti.get("pages") or [] for c in pg.get("cuts") or []]
+            ids = [int(c.get("id", 0)) for pg in _conti_pages(conti) for c in pg.get("cuts") or []]
             total = len(ids)
             drawn = sum(1 for i in ids if os.path.exists(os.path.join(d, "cuts", "cut%02d.png" % i)))
         step = steps[-1] if steps else None
@@ -563,10 +572,14 @@ class App:
             except Exception:
                 continue
         try:
-            urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=1).read()
+            urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=1).read()
             v["ollama"] = True
         except Exception:
-            pass
+            try:
+                urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=1).read()
+                v["ollama"] = True
+            except Exception:
+                pass
         self._svc = {"t": time.time(), "v": v}
         return v
 
@@ -660,7 +673,7 @@ class App:
         tests = self.test_eps() if str(rid) == "0" else set()
         for d in glob.glob(os.path.join(self.base(rid), "episodes", "*")):
             ep = os.path.basename(d)
-            if not os.path.isdir(d) or not EP_RE.match(ep):
+            if not os.path.isdir(d) or not EP_RE.match(ep) or os.path.exists(os.path.join(d, ".assistant-run")):
                 continue
             has = [f for f in ("conti.yaml", "plan.yaml") if os.path.exists(os.path.join(d, f))]
             if not has:
@@ -673,10 +686,21 @@ class App:
                         title = str(y["title"]); break
             except Exception:
                 pass
-            pages = glob.glob(os.path.join(d, "out*", "page_*.png"))
+            pages = glob.glob(os.path.join(d, "out*", "page_*.png")) or glob.glob(os.path.join(glob.escape(d), "out*", glob.escape(ep) + "_[0-9]*.png"))
             if pages:
                 mt = max(mt, max(os.path.getmtime(p) for p in pages))
             out.append({"ep": ep, "title": title, "mtime": mt, "pages": len({os.path.basename(p) for p in pages}), "test": ep in tests})
+            cuts = sorted(glob.glob(os.path.join(d, "cuts", "cut*.png")))
+            if cuts:out[-1]["mtime"] = max(mt, max(os.path.getmtime(p) for p in cuts))
+            out[-1]["thumb"] = os.path.relpath(cuts[0], self.base(rid)).replace("\\", "/") if cuts else None
+            out[-1]["work_status"] = "그림 있음" if cuts else "설정 중" if os.path.exists(os.path.join(d, ".assistant-work")) else "제작 전"
+            if hasattr(self, "assistant"):
+                sd = self.assistant.studio.state({"root": rid, "ep": ep})
+                if sd.get("tasks"):
+                    out[-1]["work_status"] = {"queued":"대기 중", "running":"생성 중", "done":"완료", "failed":"실패", "paused":"대기 멈춤", "cancelled":"취소됨"}.get(sd["tasks"][-1]["status"], "접수 중")
+                elif sd.get("status") == "running":out[-1]["work_status"] = "설정 확인 중"
+
+
         out.sort(key=lambda x: -x["mtime"])
         return out
 
@@ -701,7 +725,10 @@ class App:
         rs = conti.get("restyle")
         out_dir = os.path.join(d, "out_%s" % rs) if rs and os.path.isdir(os.path.join(d, "out_%s" % rs)) else os.path.join(d, "out")
         pages = sorted(glob.glob(os.path.join(out_dir, "page_*.png")))
-        pdf = os.path.join(out_dir, "book.pdf")
+        if not pages:
+            # 세로 웹툰(strip)은 page_*.png 가 없고 <ep>_01.png ... 조각으로 나옴 — 그 조각을 순서대로 보여 줌
+            pages = sorted(glob.glob(os.path.join(glob.escape(out_dir), glob.escape(ep) + "_[0-9]*.png")), key=lambda p: (len(p), p))
+        pdf =os.path.join(out_dir, "book.pdf")
         flags = {}
         rv = os.path.join(d, "auto", "review.md")
         if os.path.exists(rv):
@@ -774,7 +801,7 @@ class App:
                     "cmp": rel(cmp_) if os.path.exists(cmp_) else None, "flags": r.get("flags") or []}
         rec_am, rec_rl = _jload(os.path.join(d, "animamake.json")), _jload(os.path.join(d, "regionlora.json"))
         cuts = []
-        for pi, pg in enumerate(conti.get("pages") or [], 1):
+        for pi, pg in enumerate(_conti_pages(conti), 1):
             for ct in pg.get("cuts") or []:
                 cid = int(ct.get("id", 0))
                 img = None
@@ -802,7 +829,7 @@ class App:
         rvp = os.path.join(d, "auto", "review.png")
         #   (다시 칠하기 = NoobAI 로 칠해서 그림체가 섞임, 워크플로 슬롯 = Anima 그리기가 안 읽음). 옛 NoobAI 만화 = 합치기·다시 칠하기 폴더가 있음
         anima = not any(os.path.isdir(os.path.join(d, x)) for x in ("cuts_compose", "cuts_unify", "cuts_picturebook"))
-        return {"ep": ep, "root": str(rid), "title": conti.get("title", ep), "artist": conti.get("artist"), "restyle": rs,
+        return {"ep": ep, "root": str(rid), "title": conti.get("title") or plan_doc.get("title") or ep, "artist": conti.get("artist"), "restyle": rs,
                 "anima": anima, "flow": conti.get("flow"), "flows": self.flows(rid),
                 "fix_prompt": open(os.path.join(d, "fix_prompt.md"), encoding="utf-8").read() if os.path.exists(os.path.join(d, "fix_prompt.md")) else None,
                 "pages": [rel(p) for p in pages], "pdf": rel(pdf) if os.path.exists(pdf) else None,
@@ -881,6 +908,8 @@ class App:
                     im = Image.open(p).convert("RGB")
                     im.thumbnail((w, w * 3))
                     im.save(th, quality=85)
+                    from nk_assistant import atomic
+                    atomic(__import__("pathlib").Path(th).with_suffix(".source.json"), {"source": p})
                 except Exception:
                     th = None
             if th:
@@ -1324,6 +1353,9 @@ class App:
                "notes": _plan_notes_text(out)[:10],
                "error": err, "fix_prompt": fix, "ep": ep, "root": rid,
                "title": m.group(1) if m else ep, "pages": int(m.group(2)) if m else None, "cuts": int(m.group(3)) if m else None}
+        if not os.path.exists(os.path.join(self.kit, "models", "dwpose", "dw-ll_ucoco_384.onnx")):
+            # 없으면 목록 밖 자세 컷(밑그림 -> 뼈대)에서 그리기 전체가 멈춤 (2026-11-11 실물 재현)
+            res["notes"].insert(0, "DWPose 모델(models/dwpose/dw-ll_ucoco_384.onnx)이 없어 자세 잡는 컷에서 그리기가 멈춤 — 먼저 받아 둘 것")
         try:
             res["est_s"] = self.estimate(["ep", "auto", ep], rid)[0]
         except Exception:
@@ -1715,6 +1747,10 @@ class Pauser:
             if self.since != since:
                 return
             post(base + "/free", {"unload_models": True, "free_memory": True}, 30)
+        try:                                                    # Basalt 모델도 올라와 있으면 내림
+            post("http://127.0.0.1:8080/v1/unload", {}, 30)
+        except Exception:
+            pass
         try:                                                    # 검수 AI(Ollama)도 올라와 있으면 내림
             ps = json.loads(urllib.request.urlopen(PAUSE_OLLAMA_URL + "/api/ps", timeout=3).read().decode("utf-8"))
             for m in ps.get("models") or []:
@@ -2172,10 +2208,25 @@ def make_handler(app):
             keyok = bool(key) and __import__("hmac").compare_digest(key, PAGE_KEY)
             cv = q.get("view") == "readonly" or not keyok
             try:
-                if u.path == "/":
+                if u.path in ("/assistant.js", "/assistant.css", "/studio-assistant.js", "/studio-assistant.css", "/series-helper.js", "/series-helper.css", "/studio-ui.js", "/studio-ui.css"):
+                    from pathlib import Path
+                    fp = Path(__file__).parent / "assistant_ui" / u.path[1:]
+                    return self._send(200, fp.read_bytes(), "text/javascript; charset=utf-8" if u.path.endswith(".js") else "text/css; charset=utf-8")
+                if u.path == "/assistant" and q.get("view") != "readonly":
+                    import nk_assistant_http
+                    return self._send(200, nk_assistant_http.page(app.kit, PAGE_KEY), "text/html; charset=utf-8")
+                if u.path.startswith("/api/assistant/"):
+                    if cv:
+                        return self._send(403, {"error": "화면을 새로고침해 주세요.", "stale": True})
+                    import nk_assistant_http
+                    body, ct = nk_assistant_http.get(app, u.path, q)
+                    return self._send(200, body, ct)
+                if u.path in ("/", "/classic"):
                     pv = q.get("view") == "readonly"
-                    return self._send(200, PAGE.replace("<script>", "<script>window.CV=%s;window.NKK=%s;" % (
-                        "true" if pv else "false", json.dumps("" if pv else PAGE_KEY)), 1), "text/html; charset=utf-8")
+                    import nk_assistant_http
+                    html = PAGE.replace("<script>", "<script>window.CV=%s;window.NKK=%s;" % (
+                        "true" if pv else "false", json.dumps("" if pv else PAGE_KEY)), 1)
+                    return self._send(200, nk_assistant_http.studio_page(html), "text/html; charset=utf-8")
                 if cv and str(rid) != "0":
                     return self._send(403, {"error": "보기 전용 화면에서는 개인 폴더를 안 보여 줌", "stale": bool(key) and not keyok})
                 if u.path == "/label":
@@ -2237,8 +2288,17 @@ def make_handler(app):
                 return self._send(403, {"error": "forbidden"})
             try:
                 n = int(self.headers.get("Content-Length") or 0)
-                b = json.loads(self.rfile.read(min(n, 400000)).decode("utf-8") or "{}")
                 u = urllib.parse.urlparse(self.path).path
+                limit = 12*1024*1024 if u in ("/api/assistant/upload", "/api/assistant/studio/upload") else 400000
+                if n < 0 or n > limit:
+                    return self._send(413, {"error": "요청 크기가 제한을 넘었습니다."})
+                b = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
+                if u.startswith("/api/assistant/"):
+                    key = self.headers.get("X-NK-K") or ""
+                    if not key or not __import__("hmac").compare_digest(key, PAGE_KEY):
+                        return self._send(403, {"error": "화면을 새로고침해 주세요."})
+                    import nk_assistant_http
+                    return self._send(200, nk_assistant_http.post(app, u, b))
                 if u == "/api/job":
                     args, note, rid = app.make_job(b)
                     return self._send(200, {"ok": True, "name": app.add_job(args, note, rid), "args": args,
@@ -2560,7 +2620,8 @@ function drawProg(pl){
   // ① 전체
   const n=it.length, fin=pl.finish_at, ap=pl.batch_frac!=null?Math.round(100*pl.batch_frac):0;
   $("#pg-all").innerHTML="남은 작업 <b>"+n+"개</b> · 전부 약 <b>"+mins(pl.total_remain_s)+"</b>"+(fin?" → <b>"+fin+"</b>쯤 끝":"")+" <span class='mute'>(추정)</span>"+(pl.unknown?" <span class='mute'>· 시간 모르는 작업 "+pl.unknown+"개</span>":"")+(dn.length?" <span class='mute'>· 이번 묶음에서 끝남 "+dn.length+"개</span>":"");
-  $("#pg-allbar").style.width=ap+"%";$("#pg-allpct").textContent=ap+"%";
+  $("#pg-allbar").style.width=(pl.unknown?0:ap)+"%";$("#pg-allpct").textContent=pl.unknown?"진행률 계산 안 됨":ap+"%";
+  if(pl.unknown)$("#pg-all").textContent="남은 작업 "+n+"개 · 실행 상태 확인 중 (전체 예상 시간 미정)";
   // ② 지금 만화
   $("#pg-now").textContent=(c.running?"":"다음: ")+(c.private?"🔒 ":"")+c.name;
   const nb=c.elapsed_total_s!=null?c.elapsed_total_s:(c.elapsed_s||0), shown=tmr.on&&tmr.job===c.job?tmr.base+(Date.now()-tmr.t0)/1000:0;
@@ -2655,7 +2716,7 @@ $("#b-rmf").onclick=async()=>{if(!confirm("이 폴더를 목록에서만 뺄까�
 async function loadEps(){
   const e0=await get("/api/episodes?root="+encodeURIComponent(curRoot));
   const nTest=e0.filter(x=>x.test).length, e1=e0.filter(x=>testEps||!x.test), e=allEps?e1:e1.slice(0,SHOW_N);
-  $("#eps").innerHTML=e.map(x=>"<a href='#' data-ep='"+esc(x.ep)+"' class='"+(x.ep===curEp?"sel":"")+"'><b>"+esc(x.ep)+"</b> "+esc(x.title)+(x.pages?" <span class='mute'>· "+x.pages+"쪽</span>":"")+(x.test?" <span class='mute'>(시험)</span>":"")+"</a>").join("")+
+  $("#eps").innerHTML=e.map(x=>"<a href='#' data-ep='"+esc(x.ep)+"' class='"+(x.ep===curEp?"sel":"")+"'>"+(x.thumb?"<img class='work-thumb' src='"+img(x.thumb,128)+"'>":"")+"<b>"+esc(x.title)+"</b><span class='work-meta'>"+esc(x.work_status||"제작 전")+" · "+new Date(x.mtime*1000).toLocaleString()+" · "+esc(x.ep)+"</span>"+(x.pages?" <span class='mute'>· "+x.pages+"쪽</span>":"")+(x.test?" <span class='mute'>(시험)</span>":"")+"</a>").join("")+
     (e1.length?"":"<div class='mute' style='font-size:12.5px'>아직 만화 없음</div>")+
     "<div class='row' style='margin-top:4px;font-size:12px'>"+(e1.length>SHOW_N?"<button id='b-alleps'>"+(allEps?"접기":"더 보기 ("+(e1.length-SHOW_N)+"개)")+"</button>":"")+
     (nTest?"<button id='b-testeps'>"+(testEps?"시험 편 숨기기":"시험 편 보기 ("+nTest+"개)")+"</button>":"")+"</div>";
